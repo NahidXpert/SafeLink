@@ -1,0 +1,62 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function role() { return request.auth.token.role; }
+    function isAdmin() { return signedIn() && role() == 'admin'; }
+    function isResponder() { return signedIn() && role() == 'responder'; }
+    function isCitizen() { return signedIn() && role() == 'citizen'; }
+
+    match /users/{uid} {
+      allow read, update: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.role == 'citizen';
+    }
+
+    match /trustedContacts/{contactId} {
+      allow read, write: if signedIn() && resource == null
+        ? false
+        : resource.data.userId == request.auth.uid;
+    }
+
+    match /responders/{responderId} {
+      allow read: if signedIn() && (isAdmin() || isResponder());
+      allow update: if isResponder() && responderId == request.auth.uid;
+      allow create, delete: if isAdmin();
+    }
+
+    match /emergencyIncidents/{incidentId} {
+      allow read: if signedIn() && (
+        resource.data.citizenId == request.auth.uid ||
+        (isResponder() && resource.data.responderId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow create: if isCitizen();
+      allow update: if isCitizen() && resource.data.citizenId == request.auth.uid
+        || isResponder() && resource.data.responderId == request.auth.uid
+        || isAdmin();
+      allow delete: if false;
+
+      match /events/{eventId} {
+        allow read: if signedIn() && (
+          get(/databases/$(database)/documents/emergencyIncidents/$(incidentId)).data.citizenId == request.auth.uid ||
+          get(/databases/$(database)/documents/emergencyIncidents/$(incidentId)).data.responderId == request.auth.uid ||
+          isAdmin()
+        );
+        allow write: if false;
+      }
+    }
+
+    match /restrictedIncidentLocations/{incidentId} {
+      allow read: if signedIn() && (
+        get(/databases/$(database)/documents/emergencyIncidents/$(incidentId)).data.citizenId == request.auth.uid ||
+        get(/databases/$(database)/documents/emergencyIncidents/$(incidentId)).data.responderId == request.auth.uid
+      );
+      allow write: if false;
+    }
+
+    match /safeZones/{zoneId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+  }
+}
