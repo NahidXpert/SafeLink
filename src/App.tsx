@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
 import { MapContainer, Marker, Popup, TileLayer, Circle } from 'react-leaflet'
+import { Icon } from 'leaflet'
+import markerIconUrl from 'leaflet/dist/images/marker-icon.png'
+import markerIconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png'
+import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png'
 import {
   AlertTriangle, Bell, ChevronLeft, Clock3, ContactRound, History, Home,
   MapPin, Menu, Phone, ShieldCheck, UserRound, Users, X, Check,
@@ -8,6 +12,16 @@ import {
 } from 'lucide-react'
 import { demoUsers, makeIncident, useDemoStore } from './store'
 import type { Incident, Position, Role, TrustedContact } from './types'
+
+const mapMarkerIcon = new Icon({
+  iconUrl: markerIconUrl,
+  iconRetinaUrl: markerIconRetinaUrl,
+  shadowUrl: markerShadowUrl,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+})
 
 const roleLabels: Record<Role, string> = {
   citizen: 'Citizen',
@@ -462,7 +476,7 @@ function MapView({ position }: { position: Position }) {
   return (
     <MapContainer center={[position.lat, position.lng]} zoom={15} scrollWheelZoom className="map">
       <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-      <Marker position={[position.lat, position.lng]}><Popup>Your approximate location</Popup></Marker>
+      <Marker position={[position.lat, position.lng]} icon={mapMarkerIcon}><Popup>Your approximate location</Popup></Marker>
       <Circle center={[23.7288, 90.3928]} radius={180} pathOptions={{ color: '#059669', fillOpacity: 0.08 }} />
       <Circle center={[23.7304, 90.3961]} radius={150} pathOptions={{ color: '#2563EB', fillOpacity: 0.08 }} />
     </MapContainer>
@@ -690,8 +704,8 @@ function AdminMap() {
   return (
     <MapContainer center={[center.lat, center.lng]} zoom={14} scrollWheelZoom className="admin-map">
       <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-      {store.incidents.filter(i => i.status !== 'cancelled').map(i => <Marker key={i.id} position={[i.position.lat, i.position.lng]}><Popup><strong>{i.id}</strong><br />{statusLabel(i.status)}</Popup></Marker>)}
-      {store.responders.filter(r => r.availability === 'available').map(r => <Marker key={r.id} position={[r.position.lat, r.position.lng]}><Popup>{r.name}<br />Available responder</Popup></Marker>)}
+      {store.incidents.filter(i => i.status !== 'cancelled').map(i => <Marker key={i.id} position={[i.position.lat, i.position.lng]} icon={mapMarkerIcon}><Popup><strong>{i.id}</strong><br />{statusLabel(i.status)}</Popup></Marker>)}
+      {store.responders.filter(r => r.availability === 'available').map(r => <Marker key={r.id} position={[r.position.lat, r.position.lng]} icon={mapMarkerIcon}><Popup>{r.name}<br />Available responder</Popup></Marker>)}
     </MapContainer>
   )
 }
