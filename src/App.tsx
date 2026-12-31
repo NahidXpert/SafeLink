@@ -4,7 +4,7 @@ import { MapContainer, Marker, Popup, TileLayer, Circle } from 'react-leaflet'
 import {
   AlertTriangle, Bell, ChevronLeft, Clock3, ContactRound, History, Home,
   MapPin, Menu, Phone, ShieldCheck, UserRound, Users, X, Check,
-  Building2, Activity, Radio, LogOut, LocateFixed, Navigation,
+  Building2, Activity, Radio, LogOut, LocateFixed, Navigation, ChevronDown,
 } from 'lucide-react'
 import { demoUsers, makeIncident, useDemoStore } from './store'
 import type { Incident, Position, Role, TrustedContact } from './types'
@@ -208,9 +208,37 @@ function Shell({ role, onRoleChange, notificationsOpen, setNotificationsOpen }: 
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [activeAdminSection, setActiveAdminSection] = useState('overview')
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const accountMenuRef = useRef<HTMLDivElement>(null)
+  const accountTriggerRef = useRef<HTMLButtonElement>(null)
   const { store } = useDemoStore()
-  const signOut = () => navigate('/')
+  const signOut = () => {
+    setAccountMenuOpen(false)
+    setMobileOpen(false)
+    sessionStorage.removeItem('safelink-demo-role')
+    navigate('/login', { replace: true })
+  }
   const switchRole = (next: Role) => { onRoleChange(next); navigate(rolePath(next)); setMobileOpen(false) }
+  useEffect(() => {
+    if (!accountMenuOpen) return
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) {
+        setAccountMenuOpen(false)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAccountMenuOpen(false)
+        accountTriggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [accountMenuOpen])
   const navigateToAdminSection = (section: string) => {
     setActiveAdminSection(section)
     setMobileOpen(false)
@@ -233,7 +261,28 @@ function Shell({ role, onRoleChange, notificationsOpen, setNotificationsOpen }: 
             <button className={activeAdminSection === 'responders' ? 'active' : ''} onClick={() => navigateToAdminSection('responders')}><Users size={18} /> Responders</button>
             <button className={activeAdminSection === 'activity' ? 'active' : ''} onClick={() => navigateToAdminSection('activity')}><History size={18} /> Activity</button>
           </nav>
-          <div className="sidebar-user"><span className="avatar">AR</span><div><strong>Aisha Rahman</strong><small>Organization admin</small></div><button onClick={signOut} aria-label="Sign out"><LogOut size={17} /></button></div>
+          <div className="sidebar-account-wrap" ref={accountMenuRef}>
+            {accountMenuOpen && (
+              <div className="sidebar-account-menu" id="admin-account-menu" role="menu" aria-label="Account menu">
+                <div className="account-menu-top"><span>Signed in as</span><strong>Aisha Rahman</strong><small>{demoUsers.admin.email}</small></div>
+                <button className="logout-action" role="menuitem" onClick={signOut}><LogOut size={17} /><span>Sign out</span></button>
+              </div>
+            )}
+            <button
+              ref={accountTriggerRef}
+              type="button"
+              className={`sidebar-account ${accountMenuOpen ? 'open' : ''}`}
+              onClick={() => setAccountMenuOpen(open => !open)}
+              aria-label="Account menu for Aisha Rahman"
+              aria-haspopup="menu"
+              aria-expanded={accountMenuOpen}
+              aria-controls="admin-account-menu"
+            >
+              <span className="sidebar-avatar avatar">AR<i /></span>
+              <span className="sidebar-account-identity"><strong>Aisha Rahman</strong><small>Organization admin</small></span>
+              <ChevronDown className="account-chevron" size={17} />
+            </button>
+          </div>
         </aside>
       )}
       <div className="main-area">
@@ -530,11 +579,39 @@ function ResponderDashboard() {
 
 function AdminDashboard({ notificationsOpen, onToggleNotifications }: { notificationsOpen: boolean; onToggleNotifications: () => void }) {
   const { store, update } = useDemoStore()
+  const navigate = useNavigate()
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const accountMenuRef = useRef<HTMLDivElement>(null)
+  const accountTriggerRef = useRef<HTMLButtonElement>(null)
   const active = store.incidents.filter(i => !['resolved', 'cancelled'].includes(i.status))
   const resolved = store.incidents.filter(i => i.status === 'resolved')
   const available = store.responders.filter(r => r.availability === 'available').length
   const assigned = store.responders.filter(r => r.availability === 'assigned').length
   const avg = store.incidents.length ? '—' : '—'
+  useEffect(() => {
+    if (!accountMenuOpen) return
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) {
+        setAccountMenuOpen(false)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAccountMenuOpen(false)
+        accountTriggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [accountMenuOpen])
+  const signOut = () => {
+    sessionStorage.removeItem('safelink-demo-role')
+    navigate('/login', { replace: true })
+  }
 
   const toggleResponder = (id: string) => update(draft => {
     const responder = draft.responders.find(r => r.id === id)!
@@ -554,7 +631,37 @@ function AdminDashboard({ notificationsOpen, onToggleNotifications }: { notifica
 
   return (
     <div className="admin-page">
-      <header className="admin-header" id="overview"><div><span className="section-kicker">Campus Safety, DU</span><h1>Operations overview</h1></div><div className="admin-actions"><span className="role-chip"><ShieldCheck size={15} /> Authorized admin</span><button className={`icon-btn notification-trigger ${notificationsOpen ? 'selected' : ''}`} onClick={onToggleNotifications} aria-label="Notifications" aria-expanded={notificationsOpen} aria-controls="admin-notifications"><Bell size={18} />{store.incidents.filter(i => !['resolved', 'cancelled'].includes(i.status)).length > 0 && <span className="notification-count">{store.incidents.filter(i => !['resolved', 'cancelled'].includes(i.status)).length}</span>}</button><span className="avatar">AR</span></div></header>
+      <header className="admin-header" id="overview">
+        <div><span className="section-kicker">Campus Safety, DU</span><h1>Operations overview</h1></div>
+        <div className="admin-actions">
+          <span className="role-chip"><ShieldCheck size={15} /> Authorized admin</span>
+          <button className={`icon-btn notification-trigger ${notificationsOpen ? 'selected' : ''}`} onClick={onToggleNotifications} aria-label="Notifications" aria-expanded={notificationsOpen} aria-controls="admin-notifications">
+            <Bell size={18} />
+            {store.incidents.filter(i => !['resolved', 'cancelled'].includes(i.status)).length > 0 && <span className="notification-count">{store.incidents.filter(i => !['resolved', 'cancelled'].includes(i.status)).length}</span>}
+          </button>
+          <div className="admin-header-account-wrap" ref={accountMenuRef}>
+            <button
+              ref={accountTriggerRef}
+              className={`admin-header-account ${accountMenuOpen ? 'open' : ''}`}
+              onClick={() => setAccountMenuOpen(open => !open)}
+              aria-label="Account menu for Aisha Rahman"
+              aria-haspopup="menu"
+              aria-expanded={accountMenuOpen}
+              aria-controls="admin-header-account-menu"
+            >
+              <span className="avatar admin-header-avatar">AR<i /></span>
+              <span className="admin-header-identity"><strong>Aisha Rahman</strong><small>Admin account</small></span>
+              <ChevronDown className="admin-header-chevron" size={16} />
+            </button>
+            {accountMenuOpen && (
+              <div className="admin-header-menu" id="admin-header-account-menu" role="menu" aria-label="Admin account menu">
+                <div className="account-menu-top"><span>Signed in as</span><strong>Aisha Rahman</strong><small>{demoUsers.admin.email}</small></div>
+                <button className="logout-action" role="menuitem" onClick={signOut}><LogOut size={17} /><span>Sign out</span></button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
       <div className="stats-grid">
         <StatCard label="Active emergencies" value={active.length} icon={<AlertTriangle />} tone="red" />
         <StatCard label="Pending requests" value={store.incidents.filter(i => i.status === 'searching').length} icon={<Clock3 />} tone="amber" />
