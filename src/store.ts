@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Incident, Responder, Role, TrustedContact, UserProfile } from './types'
 
 const STORE_KEY = 'safelink-demo-store-v1'
@@ -50,28 +50,45 @@ if ('BroadcastChannel' in window) broadcast = new BroadcastChannel('safelink-sto
 
 export function useDemoStore() {
   const [store, setStore] = useState<DemoStore>(readStore)
+  const storeRef = useRef(store)
 
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === STORE_KEY) setStore(readStore())
+      if (event.key === STORE_KEY) {
+        const nextStore = readStore()
+        storeRef.current = nextStore
+        setStore(nextStore)
+      }
+    }
+    const syncSameTab = (event: Event) => {
+      const nextStore = (event as CustomEvent<DemoStore>).detail
+      if (nextStore) {
+        storeRef.current = nextStore
+        setStore(nextStore)
+      }
     }
     window.addEventListener('storage', sync)
-    const channelHandler = (event: MessageEvent<DemoStore>) => setStore(event.data)
+    window.addEventListener('safelink-store-update', syncSameTab)
+    const channelHandler = (event: MessageEvent<DemoStore>) => {
+      storeRef.current = event.data
+      setStore(event.data)
+    }
     broadcast?.addEventListener('message', channelHandler)
     return () => {
       window.removeEventListener('storage', sync)
+      window.removeEventListener('safelink-store-update', syncSameTab)
       broadcast?.removeEventListener('message', channelHandler)
     }
   }, [])
 
   const update = (updater: (draft: DemoStore) => void) => {
-    setStore(current => {
-      const draft = structuredClone(current)
-      updater(draft)
-      localStorage.setItem(STORE_KEY, JSON.stringify(draft))
-      broadcast?.postMessage(draft)
-      return draft
-    })
+    const draft = structuredClone(storeRef.current)
+    updater(draft)
+    storeRef.current = draft
+    setStore(draft)
+    localStorage.setItem(STORE_KEY, JSON.stringify(draft))
+    window.dispatchEvent(new CustomEvent('safelink-store-update', { detail: draft }))
+    broadcast?.postMessage(draft)
   }
 
   return { store, update }

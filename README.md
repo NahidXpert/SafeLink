@@ -4,7 +4,7 @@ SafeLink is a responsive hackathon MVP for coordinating emergency SOS requests a
 
 ## Demonstration mode
 
-The app runs without credentials using local browser storage and BroadcastChannel synchronization, allowing a single-machine three-tab demonstration. SMS delivery and organization/responders are explicitly simulated.
+The app runs without credentials using local browser storage and BroadcastChannel synchronization, allowing a single-machine three-tab demonstration. Each tab keeps its selected demo role and registered citizen profile separately, while incidents and responder availability stay shared across tabs. Sign-in role buttons are demo selectors, not real credential authentication. SMS delivery and organization/responders are explicitly simulated.
 
 1. Start with `npm install && npm run dev`.
 2. Open `/login`.

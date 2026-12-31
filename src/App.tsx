@@ -14,6 +14,27 @@ const roleLabels: Record<Role, string> = {
   responder: 'Responder',
   admin: 'Organization admin',
 }
+const CITIZEN_PROFILE_KEY = 'safelink-demo-citizen-profile'
+
+interface CitizenProfileData {
+  name: string
+  email: string
+}
+
+function readCitizenProfile(): CitizenProfileData {
+  try {
+    const saved = sessionStorage.getItem(CITIZEN_PROFILE_KEY)
+    if (saved) {
+      const profile = JSON.parse(saved) as Partial<CitizenProfileData>
+      if (typeof profile.name === 'string' && profile.name.trim() && typeof profile.email === 'string') {
+        return { name: profile.name, email: profile.email }
+      }
+    }
+  } catch {
+    // Fall back to the seeded citizen profile if session data is invalid.
+  }
+  return { name: demoUsers.citizen.name, email: demoUsers.citizen.email }
+}
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
@@ -25,8 +46,17 @@ function Brand({ compact = false }: { compact?: boolean }) {
 }
 
 function App() {
-  const { store, update } = useDemoStore()
-  const role = store.currentRole
+  const { update } = useDemoStore()
+  const [role, setRole] = useState<Role>(() => {
+    const savedRole = sessionStorage.getItem('safelink-demo-role')
+    return savedRole === 'responder' || savedRole === 'admin' ? savedRole : 'citizen'
+  })
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const changeRole = (nextRole: Role) => {
+    sessionStorage.setItem('safelink-demo-role', nextRole)
+    setRole(nextRole)
+    setNotificationsOpen(false)
+  }
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -75,16 +105,16 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route element={<Shell role={role} update={update} />}>
+        <Route path="/login" element={<Login onSelectRole={changeRole} />} />
+        <Route path="/register" element={<Register onSelectRole={changeRole} />} />
+        <Route element={<Shell role={role} onRoleChange={changeRole} notificationsOpen={notificationsOpen} setNotificationsOpen={setNotificationsOpen} />}>
           <Route path="/citizen" element={role === 'citizen' ? <CitizenHome /> : <Navigate to={rolePath(role)} />} />
           <Route path="/citizen/map" element={role === 'citizen' ? <CitizenMap /> : <Navigate to={rolePath(role)} />} />
           <Route path="/citizen/contacts" element={role === 'citizen' ? <Contacts /> : <Navigate to={rolePath(role)} />} />
           <Route path="/citizen/history" element={role === 'citizen' ? <HistoryPage /> : <Navigate to={rolePath(role)} />} />
           <Route path="/citizen/profile" element={role === 'citizen' ? <CitizenProfile /> : <Navigate to={rolePath(role)} />} />
           <Route path="/responder" element={role === 'responder' ? <ResponderDashboard /> : <Navigate to={rolePath(role)} />} />
-          <Route path="/admin" element={role === 'admin' ? <AdminDashboard /> : <Navigate to={rolePath(role)} />} />
+          <Route path="/admin" element={role === 'admin' ? <AdminDashboard notificationsOpen={notificationsOpen} onToggleNotifications={() => setNotificationsOpen(open => !open)} /> : <Navigate to={rolePath(role)} />} />
         </Route>
       </Routes>
     </BrowserRouter>
@@ -122,11 +152,10 @@ function Landing() {
   )
 }
 
-function Login() {
+function Login({ onSelectRole }: { onSelectRole: (role: Role) => void }) {
   const navigate = useNavigate()
-  const { update } = useDemoStore()
   const selectRole = (role: Role) => {
-    update(draft => { draft.currentRole = role })
+    onSelectRole(role)
     navigate(rolePath(role))
   }
   return (
@@ -138,18 +167,25 @@ function Login() {
           <ChevronLeft className="account-arrow" size={18} />
         </button>
       ))}
+      <p className="auth-note">Demo role selection only; no password or real account is checked. To use your own name, <NavLink to="/register">create a citizen profile</NavLink>.</p>
     </AuthPage>
   )
 }
 
-function Register() {
+function Register({ onSelectRole }: { onSelectRole: (role: Role) => void }) {
   const navigate = useNavigate()
-  const { update } = useDemoStore()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   return (
     <AuthPage title="Create your account" subtitle="Start as a citizen in the SafeLink demonstration network.">
-      <form onSubmit={e => { e.preventDefault(); update(draft => { draft.currentRole = 'citizen' }); navigate('/citizen') }} className="auth-form">
+      <form onSubmit={e => {
+        e.preventDefault()
+        const profile = { name: name.trim(), email: email.trim() }
+        if (!profile.name || !profile.email) return
+        sessionStorage.setItem(CITIZEN_PROFILE_KEY, JSON.stringify(profile))
+        onSelectRole('citizen')
+        navigate('/citizen')
+      }} className="auth-form">
         <label>Full name<input value={name} onChange={e => setName(e.target.value)} placeholder="Your name" required /></label>
         <label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required /></label>
         <label>Account role<select defaultValue="citizen"><option value="citizen">Citizen</option></select></label>
@@ -168,21 +204,34 @@ function AuthPage({ title, subtitle, children }: { title: string; subtitle: stri
   )
 }
 
-function Shell({ role, update }: { role: Role; update: ReturnType<typeof useDemoStore>['update'] }) {
+function Shell({ role, onRoleChange, notificationsOpen, setNotificationsOpen }: { role: Role; onRoleChange: (role: Role) => void; notificationsOpen: boolean; setNotificationsOpen: React.Dispatch<React.SetStateAction<boolean>> }) {
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [activeAdminSection, setActiveAdminSection] = useState('overview')
+  const { store } = useDemoStore()
   const signOut = () => navigate('/')
-  const switchRole = (next: Role) => { update(draft => { draft.currentRole = next }); navigate(rolePath(next)); setMobileOpen(false) }
+  const switchRole = (next: Role) => { onRoleChange(next); navigate(rolePath(next)); setMobileOpen(false) }
+  const navigateToAdminSection = (section: string) => {
+    setActiveAdminSection(section)
+    setMobileOpen(false)
+    setNotificationsOpen(false)
+    window.history.replaceState(null, '', section === 'overview' ? '/admin' : `/admin#${section}`)
+    document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  const recentNotifications = store.incidents
+    .flatMap(incident => incident.events.map(event => ({ ...event, incidentId: incident.id })))
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 5)
   return (
     <div className={`app-shell ${role === 'admin' ? 'admin-shell' : ''}`}>
       {role === 'admin' && (
         <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
           <Brand />
           <nav>
-            <NavLink to="/admin" end className={({ isActive }) => isActive ? 'active' : ''}><Activity size={18} /> Overview</NavLink>
-            <button onClick={() => document.getElementById('incidents')?.scrollIntoView()}><AlertTriangle size={18} /> Incidents</button>
-            <button onClick={() => document.getElementById('responders')?.scrollIntoView()}><Users size={18} /> Responders</button>
-            <button onClick={() => document.getElementById('activity')?.scrollIntoView()}><History size={18} /> Activity</button>
+            <button className={activeAdminSection === 'overview' ? 'active' : ''} onClick={() => navigateToAdminSection('overview')}><Activity size={18} /> Overview</button>
+            <button className={activeAdminSection === 'incidents' ? 'active' : ''} onClick={() => navigateToAdminSection('incidents')}><AlertTriangle size={18} /> Incidents</button>
+            <button className={activeAdminSection === 'responders' ? 'active' : ''} onClick={() => navigateToAdminSection('responders')}><Users size={18} /> Responders</button>
+            <button className={activeAdminSection === 'activity' ? 'active' : ''} onClick={() => navigateToAdminSection('activity')}><History size={18} /> Activity</button>
           </nav>
           <div className="sidebar-user"><span className="avatar">AR</span><div><strong>Aisha Rahman</strong><small>Organization admin</small></div><button onClick={signOut} aria-label="Sign out"><LogOut size={17} /></button></div>
         </aside>
@@ -203,7 +252,18 @@ function Shell({ role, update }: { role: Role; update: ReturnType<typeof useDemo
         {role === 'citizen' && <CitizenBottomNav />}
       </div>
       {role === 'admin' && mobileOpen && <button className="sidebar-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}
-      {role === 'admin' && <button className="mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu /></button>}
+      {role === 'admin' && <button className="mobile-menu" onClick={() => { setNotificationsOpen(false); setMobileOpen(true) }} aria-label="Open menu"><Menu /></button>}
+      {role === 'admin' && notificationsOpen && (
+        <section className="notification-panel" id="admin-notifications" aria-label="Recent notifications">
+          <div className="notification-panel-head"><div><strong>Notifications</strong><small>Recent emergency activity</small></div><button onClick={() => setNotificationsOpen(false)} aria-label="Close notifications"><X size={18} /></button></div>
+          {recentNotifications.length ? recentNotifications.map(notification => (
+            <button className="notification-item" key={notification.id} onClick={() => navigateToAdminSection('activity')}>
+              <span className="feed-dot" /><span><strong>{notification.message}</strong><small>{notification.incidentId} · {new Date(notification.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></span>
+            </button>
+          )) : <p className="notification-empty">No notifications yet. New incident activity will appear here.</p>}
+          <button className="notification-all" onClick={() => navigateToAdminSection('activity')}>View activity feed</button>
+        </section>
+      )}
     </div>
   )
 }
@@ -225,6 +285,7 @@ function CitizenBottomNav() {
 
 function CitizenHome() {
   const { store, update } = useDemoStore()
+  const [citizenProfile] = useState(readCitizenProfile)
   const [holding, setHolding] = useState(false)
   const holdTimer = useRef<number | null>(null)
   const [location, setLocation] = useState<Position | null>({ lat: 23.7274, lng: 90.3958, accuracy: 25 })
@@ -259,6 +320,7 @@ function CitizenHome() {
     if (active) return
     update(draft => {
       const incident = makeIncident(location ?? { lat: 23.7274, lng: 90.3958 })
+      incident.citizenName = citizenProfile.name
       draft.incidents.unshift(incident)
     })
   }
@@ -276,7 +338,7 @@ function CitizenHome() {
 
   return (
     <div className="citizen-page">
-      <section className="welcome-row"><div><span className="section-kicker">Good morning</span><h1>Are you safe, Nusrat?</h1></div><span className="network-state"><i /> Network ready</span></section>
+      <section className="welcome-row"><div><span className="section-kicker">Good morning</span><h1>Are you safe, {citizenProfile.name.trim().split(/\s+/)[0]}?</h1></div><span className="network-state"><i /> Network ready</span></section>
       {active ? (
         <EmergencyTracking incident={active} onCancel={cancelIncident} />
       ) : (
@@ -393,8 +455,10 @@ function HistoryPage() {
 
 function CitizenProfile() {
   const { store, update } = useDemoStore()
+  const [citizenProfile] = useState(readCitizenProfile)
+  const initials = citizenProfile.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
   return (
-    <div className="page-with-title"><div className="page-heading"><div><span className="section-kicker">Profile</span><h1>Settings</h1></div></div><section className="settings-card"><div className="profile-row"><span className="profile-avatar">NJ</span><div><strong>Nusrat Jahan</strong><small>citizen@safelink.demo</small></div></div><label className="toggle-row"><div><strong>Accelerated demo escalation</strong><small>Use 12-second windows instead of 60 seconds</small></div><input type="checkbox" checked={store.acceleratedEscalation} onChange={e => update(d => { d.acceleratedEscalation = e.target.checked })} /></label><label className="toggle-row"><div><strong>Pause escalation</strong><small>Pause automatic responder escalation</small></div><input type="checkbox" checked={store.escalationsPaused} onChange={e => update(d => { d.escalationsPaused = e.target.checked })} /></label></section></div>
+    <div className="page-with-title"><div className="page-heading"><div><span className="section-kicker">Profile</span><h1>Settings</h1></div></div><section className="settings-card"><div className="profile-row"><span className="profile-avatar">{initials}</span><div><strong>{citizenProfile.name}</strong><small>{citizenProfile.email}</small></div></div><label className="toggle-row"><div><strong>Accelerated demo escalation</strong><small>Use 12-second windows instead of 60 seconds</small></div><input type="checkbox" checked={store.acceleratedEscalation} onChange={e => update(d => { d.acceleratedEscalation = e.target.checked })} /></label><label className="toggle-row"><div><strong>Pause escalation</strong><small>Pause automatic responder escalation</small></div><input type="checkbox" checked={store.escalationsPaused} onChange={e => update(d => { d.escalationsPaused = e.target.checked })} /></label></section></div>
   )
 }
 
@@ -464,7 +528,7 @@ function ResponderDashboard() {
   )
 }
 
-function AdminDashboard() {
+function AdminDashboard({ notificationsOpen, onToggleNotifications }: { notificationsOpen: boolean; onToggleNotifications: () => void }) {
   const { store, update } = useDemoStore()
   const active = store.incidents.filter(i => !['resolved', 'cancelled'].includes(i.status))
   const resolved = store.incidents.filter(i => i.status === 'resolved')
@@ -490,7 +554,7 @@ function AdminDashboard() {
 
   return (
     <div className="admin-page">
-      <header className="admin-header"><div><span className="section-kicker">Campus Safety, DU</span><h1>Operations overview</h1></div><div className="admin-actions"><span className="role-chip"><ShieldCheck size={15} /> Authorized admin</span><button className="icon-btn" aria-label="Notifications"><Bell size={18} /></button><span className="avatar">AR</span></div></header>
+      <header className="admin-header" id="overview"><div><span className="section-kicker">Campus Safety, DU</span><h1>Operations overview</h1></div><div className="admin-actions"><span className="role-chip"><ShieldCheck size={15} /> Authorized admin</span><button className={`icon-btn notification-trigger ${notificationsOpen ? 'selected' : ''}`} onClick={onToggleNotifications} aria-label="Notifications" aria-expanded={notificationsOpen} aria-controls="admin-notifications"><Bell size={18} />{store.incidents.filter(i => !['resolved', 'cancelled'].includes(i.status)).length > 0 && <span className="notification-count">{store.incidents.filter(i => !['resolved', 'cancelled'].includes(i.status)).length}</span>}</button><span className="avatar">AR</span></div></header>
       <div className="stats-grid">
         <StatCard label="Active emergencies" value={active.length} icon={<AlertTriangle />} tone="red" />
         <StatCard label="Pending requests" value={store.incidents.filter(i => i.status === 'searching').length} icon={<Clock3 />} tone="amber" />
