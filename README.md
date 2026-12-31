@@ -1,124 +1,118 @@
 # SafeLink
 
-SafeLink is a responsive emergency-coordination MVP for citizens, community responders, and organization administrators. The repository currently combines a browser-based demonstration app with Firebase/Vercel integration scaffolding.
+## Project Overview
 
-> **Demonstration only.** SafeLink is not an emergency service. It does not contact police, ambulance services, trusted contacts, or real responders. For an actual emergency, contact the appropriate professional emergency service immediately.
+**SEU CS Spark 2026 Preliminary Round, Domain C**
 
-## What works in the current demo
+**SDG 17 / Target 17.17** — Partnerships for the Goals
 
-- Role-select sign-in for the citizen, responder, and organization administrator demo views.
-- Citizen profile registration using a name and email (stored in the current browser tab only).
-- SOS activation by press-and-hold or the accessible “Activate without holding” button.
-- Browser location permission request with a Dhaka campus demonstration location as fallback.
-- Incident status and event history shared across tabs in the same browser.
-- Live acknowledgement countdowns, pausable escalation windows, and relative activity timestamps.
-- Responder availability, request acceptance/decline, response status updates, and incident resolution.
-- Citizen trusted-contact management and emergency history.
-- Administrator incident/responder views, summary counts, activity feed, notifications panel, and incident map.
-- Leaflet maps with OpenStreetMap tiles, safe-zone markers, and map focus controls.
-- Action feedback toasts that clearly identify simulated outcomes.
-- Responsive layouts, keyboard focus styles, and reduced-motion-aware interaction animations.
+SafeLink demonstrates how university students in Bangladesh could request help after evening classes. Campus safety teams, community volunteers and partner organizations can use the prototype to rehearse a shared response. The project explores how public, private and civil society partners could coordinate around one incident.
 
-The demo uses browser `localStorage` and `BroadcastChannel` for shared demonstration data. The selected role and citizen profile use per-tab `sessionStorage`. For the three-role walkthrough, open the app in three tabs in the same browser profile and select a different demo role in each tab. Separate browsers/devices do not share this demo data.
+The **Citizen** opens an SOS. A **Responder** accepts it and reports progress. The **Organization admin** monitors requests and responder availability. The citizen sees each update, and the responder or administrator can close the incident.
 
-## Demo flow
+**Demo only.** SafeLink does not provide emergency assistance. In a real emergency, contact local emergency services directly.
 
-1. Install dependencies and start the Vite server as described below.
-2. Open `http://localhost:5173/login` and select **Citizen**, or use **Get started** to enter a demo name and email.
-3. Activate an SOS by holding the SOS button, or use its accessible alternative.
-4. In another tab, select the **Responder** demo role. Accept the request, then set the response to **On the way**, **Arrived**, and **Resolve**.
-5. In a third tab, select **Organization admin** to view incidents, responders, activity, and the map.
+## Demo Access & Roles
 
-The browser demo uses an accelerated 12-second escalation interval by default. The citizen profile can change it to 60 seconds or pause escalation; pausing preserves the remaining acknowledgement time. Demo escalation events are simulated in the browser; the current responder view only represents the seeded responder account, so this is not a full multi-responder notification/acceptance service.
+Choose [View demo roles](https://safelink-xi.vercel.app/login) on the homepage. Each address is a label only. Select the role by clicking its button. No password, sign-up, payment or personal data is required.
 
-## Requirements and local development
+- **Citizen** — `citizen@safelink.demo`. Send or cancel an SOS, follow progress and review the event history. Explore sample safe zones, dummy contacts and escalation settings.
+- **Responder** — `responder@safelink.demo`. Set availability, accept or decline a request, view the assigned incident map and report arrival or resolution.
+- **Organization admin** — `admin@safelink.demo`. Review the incident map, request counts, activity and notifications. Manage responder availability and resolve open requests.
 
-Install a current Node.js release supported by the installed Vite version, then run:
+The optional profile form is separate from role selection. Skip it for the walkthrough.
+
+## System Setup & Build
+
+**Repository:** [https://github.com/NahidXpert/SafeLink](https://github.com/NahidXpert/SafeLink)
+
+**Final commit SHA:** [Read the full deployed SHA](https://safelink-xi.vercel.app/revision.txt). The [Docs page](https://safelink-xi.vercel.app/docs) displays the 40-character revision from the build. Run `git rev-parse HEAD` to compare your checkout.
+
+### Dependencies
+
+Use Node.js 20.19.x or later in the 20.x line, or Node.js 22.12 or newer, with npm. The following direct versions come from [package-lock.json](https://github.com/NahidXpert/SafeLink/blob/main/package-lock.json), which also lists every transitive package, version and integrity hash.
+
+- **Interface:** react 19.3.1, react-dom 19.3.1, react-router-dom 7.18.8, lucide-react 1.97.0, markdown-to-jsx 9.12.2.
+- **Mapping:** leaflet 1.9.4, react-leaflet 5.0.0.
+- **Backend preparation:** firebase 13.5.1, firebase-admin 14.7.0.
+- **Build and lint:** vite 8.4.6, @vitejs/plugin-react 6.4.0, typescript 7.1.2, oxlint 1.100.0.
+- **Server and type definitions:** @vercel/node 44.0.0, @types/node 26.6.12, @types/react 19.3.4, @types/react-dom 19.3.0, @types/leaflet 1.9.23.
+
+### Run and build
 
 ```bash
-npm install
+git clone https://github.com/NahidXpert/SafeLink.git
+cd SafeLink
+npm ci
 npm run dev
 ```
 
-Useful scripts:
+Open the URL Vite prints, normally http://localhost:5173. Use the same address in every tab. No Firebase credentials are needed. Stop the development server with Ctrl+C, then run:
 
 ```bash
-npm run build   # Type-check and create the production frontend bundle
-npm run lint    # Run Oxlint
-npm run preview # Preview the built frontend locally
+npm run lint
+npm run build
+npm run preview
 ```
 
-There is currently no automated test script in `package.json`.
+The build checks TypeScript and generates `dist/`. Vercel serves that directory and uses `vercel.json` to support direct page loads, including `/docs`. There is no automated test script in package.json.
 
-## Routes
+### Page and file guide
 
-| Route | Purpose |
-| --- | --- |
-| `/` | Public landing page |
-| `/login` | Demo role selector; not credential authentication |
-| `/register` | Create a per-tab citizen demo profile |
-| `/citizen` | SOS dashboard and incident tracking |
-| `/citizen/map` | Demonstration safe-zone map |
-| `/citizen/contacts` | Manage trusted contacts in browser demo data |
-| `/citizen/history` | Emergency history and event timeline |
-| `/citizen/profile` | Demo profile and escalation settings |
-| `/responder` | Responder availability, request, and response status |
-| `/admin` | Organization overview, incidents, responders, map, and activity |
+- `/`, `/docs`, `/login` and `/register` open the homepage, project guide, demo role picker and optional profile form.
+- `/citizen` opens the SOS dashboard. Its subpages are `/citizen/map`, `/citizen/contacts`, `/citizen/history` and `/citizen/profile`.
+- `/responder` and `/admin` open the other two dashboards after role selection.
+- `src/App.tsx` defines the routes and workflows. `src/store.ts` manages sample records and tab updates. `src/types.ts` defines the shared data structures. Edit `README.md` to update `src/Docs.tsx` content.
 
-## Project layout
+### Test with synthetic data
 
-```text
-api/
-  incidents.ts          Firebase Admin SOS-creation endpoint
-  escalate.ts           Firebase Admin escalation-check endpoint
-public/                 Favicons, app icons, and web manifest
-src/
-  App.tsx               Routes and demo role workflows
-  store.ts              Browser demo data, seeded accounts, and tab sync
-  types.ts              Shared data types
-  index.css             Responsive styles and interaction states
-firestore.rules         Firestore rules starter
-firestore.indexes.json  Firestore composite indexes
-vercel.json             SPA routing for Vercel
-.env.example            Firebase configuration variable names
-```
+1. Use a fresh browser profile. Open `/login` in three tabs in that profile. Select Citizen, Responder and Organization admin before sending an SOS.
+2. Keep the sample campus position. Skip **Use test GPS**. If testing optional forms, use **Test Student**, `student@example.invalid` and a dummy phone label such as `DEMO-C`.
+3. Confirm the responder is available. On the citizen dashboard, hold SOS for about a second or choose **Activate without holding**.
+4. Select **Accept request** in the responder tab before the default 12-second window expires. Select **On the way** and **Arrived**. Compare the citizen timeline with the admin activity feed.
+5. Choose **Resolve**. Check that the request appears in History and the admin resolved count increases. Close all demo tabs and clear this test profile’s site data when finished.
 
-## Firebase and Vercel scaffolding
+## Third-Party & AI Disclosures
 
-The current frontend does **not** initialize Firebase Authentication or Firestore. Its interactive SOS, responder, and administrator screens use browser demo storage. The files below are integration scaffolding and are not connected to those screens yet:
+### Project work
 
-- `api/incidents.ts` accepts an authenticated Firebase ID token, checks the role claim and duplicate active incident, then writes incident metadata, restricted location data, and initial event records.
-- `api/escalate.ts` is an admin-authenticated server-side escalation check using Firestore timestamps and a transaction. It is not scheduled automatically, and it does not currently deliver a real notification.
-- `firestore.rules` and `firestore.indexes.json` are starter Firebase configuration files. Review and test the rules against the intended authorization model before using real accounts or data.
-- `vercel.json` supplies SPA rewrites; it does not configure Firebase or an escalation scheduler.
+The project team’s application includes the three role views, SOS workflow, acknowledgment countdown, escalation controls, tab synchronization, incident timeline, sample roster, map controls and administrator dashboard. The repository also includes preliminary backend handlers and Firestore configuration.
 
-To prepare for Firebase integration:
+### Libraries, services, data and assets
 
-1. Create a Firebase project and enable Authentication and Firestore.
-2. Copy `.env.example` to `.env.local` for local development, and configure the corresponding variables in Vercel for deployment.
-3. Set backend service-account variables (`FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`) only in a trusted server environment. Never expose a service-account private key through a `VITE_*` variable or commit real secrets.
-4. Assign `role` custom claims (`citizen`, `responder`, or `admin`) only from a trusted Admin SDK process.
-5. Deploy and test Firestore rules and indexes, then implement and test the frontend Firebase Auth/Firestore integration before treating the API endpoints as the app's data path.
+- React, React DOM and React Router render and navigate the interface. Lucide supplies icons. Markdown-to-JSX renders this README at `/docs`. The build and type tools are listed above.
+- Leaflet and React Leaflet provide maps, controls, marker graphics and styles. Map tiles come from `https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the Open Database License. Tiles require internet access.
+- The demo uses synthetic records in `src/store.ts` and example Dhaka campus coordinates in `src/App.tsx`. The safe zones and responder positions are illustrative. No live campus roster or emergency incident dataset is connected.
+- Google Fonts serves Inter and Manrope. The favicon and app icon set use Leckerli One as recorded in `public/about.txt`. The unused React and Vite logos, hero image and starter styles remain from the Vite template.
+- Browser APIs include Web Storage, storage events, BroadcastChannel, CustomEvent, structuredClone, timers, crypto.randomUUID and optional Geolocation. GitHub hosts the source. Vercel hosts the site and demo video.
+- The Firebase client package is installed but the demo does not connect to Firebase Authentication or Cloud Firestore. The Vercel handlers in `api/incidents.ts` and `api/escalate.ts` use Firebase Admin for token checks, incident creation and escalation checks. They are unfinished and disconnected from the screens. The Firestore rules and indexes require testing. No scheduled job runs escalation. The server-side configuration names are in `.env.example`. Firebase rules and indexes must be deployed separately from Vercel.
 
-The `VITE_FIREBASE_*` variables in `.env.example` are reserved for future client configuration; the current client does not consume them. No Cron job is configured. Reliable unattended escalation would require a scheduler plus a secure authorization mechanism and end-to-end tests.
+### AI and production tools
 
-## Maps, notifications, and privacy limitations
+OpenAI Codex assisted with this documentation, the Docs route, navigation, build revision display, synthetic-data safeguards and test scripts. Codex also prepared the captions and assembled the walkthrough from screenshots of the running application using Playwright 1.66.1, Chromium and FFmpeg 9.1. The video uses no generated voice or music. A separate Codex-assisted design experiment is outside this release.
 
-- Maps use OpenStreetMap tiles and attribution; tile loading requires internet access.
-- The fallback map position and listed safe zones are demonstration data, not verified real-world services.
-- Contact notifications and emergency-call UI are simulated; no SMS or phone call is placed.
-- Demo user names, incidents, availability, and location are stored in browser storage and are not appropriate for sensitive/real emergency information.
-- The demo role selector and frontend route guards are not authentication or authorization controls.
-- Do not present demo responders as officially verified, and do not encourage responders to confront suspected attackers.
-- Do not claim offline SMS, background location, real-time Firebase sync, or unattended background escalation in this version.
+Earlier AI use is undocumented in the repository and has not been independently confirmed. No generative AI service processes requests in the running demo.
 
-## Deployment
+## Simulations & Known Limitations
 
-The project is structured for a single Vercel deployment:
+Role selection simulates sign-in. It provides no identity verification or secure authorization. Alerts, SMS, calls and dispatch are simulations. There is no real emergency response. Campus partnerships and safe zones are demonstrations. No institution or volunteer is committed to responding.
 
-1. Import the repository into Vercel with the default Vite build settings (`npm run build`, output directory `dist`).
-2. Add Firebase server environment variables only if configuring the API scaffolding.
-3. Deploy Firestore rules and indexes separately through Firebase tooling or the Firebase console.
-4. Before a public demonstration, verify that only non-sensitive sample data is used and that the limitations above are visible to users.
+The browser normally uses a 12-second countdown. In Profile, disable accelerated escalation for a 60-second window or pause escalation. Only the first sample responder has an interactive inbox. Moving to another sample responder does not deliver a message to another person.
 
-The demo frontend can be deployed without Firebase credentials. Deploying the backend endpoints does not by itself connect Firebase to the frontend or enable scheduled escalation.
+**60-second escalation, background delivery, cross-device updates and precise-location access restrictions are unverified. There is no guarantee of delivery, privacy or response time.** Timer behavior depends on the browser. No background delivery service or cross-device sync is connected.
+
+The selected role and optional profile use per-tab sessionStorage. Other demo records use localStorage and synchronize across tabs of the same origin and browser profile. Coordinates can remain in the incident history after resolution. The optional GPS control can request actual device coordinates if permitted. Leave it off unless using mocked browser coordinates.
+
+## Integrity & Safety Notes
+
+The submitted demo fixtures contain no real personally identifiable information (PII), national ID numbers (NIDs) or real phone numbers. Contact labels are non-dialable. Never enter personal information, credentials or real incident details.
+
+Review of the submitted repository files found no API keys or secrets. The environment example contains placeholders only. Keep service account credentials on a trusted server and out of source control and client-side variables.
+
+The submitted code, README.md and `/docs` contain no hidden prompt-injection instructions or manipulative text. The Docs page renders this file with raw HTML disabled and adds the build revision.
+
+## Submission Links
+
+- Live site: [https://safelink-xi.vercel.app/](https://safelink-xi.vercel.app/)
+- GitHub: [https://github.com/NahidXpert/SafeLink](https://github.com/NahidXpert/SafeLink)
+- Public demo video (1:00, MP4): [https://safelink-xi.vercel.app/demo.mp4](https://safelink-xi.vercel.app/demo.mp4)

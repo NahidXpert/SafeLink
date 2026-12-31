@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
 import { MapContainer, Marker, Popup, TileLayer, Circle, useMap } from 'react-leaflet'
 import { Icon } from 'leaflet'
@@ -12,6 +12,8 @@ import {
 } from 'lucide-react'
 import { demoUsers, makeIncident, setEscalationsPaused, useDemoStore } from './store'
 import type { Incident, Position, Role, TrustedContact } from './types'
+
+const Docs = lazy(() => import('./Docs'))
 
 const mapMarkerIcon = new Icon({
   iconUrl: markerIconUrl,
@@ -231,6 +233,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/docs" element={<Suspense fallback={<p>Loading documentation…</p>}><Docs /></Suspense>} />
         <Route path="/login" element={<Login onSelectRole={changeRole} />} />
         <Route path="/register" element={<Register onSelectRole={changeRole} />} />
         <Route element={<Shell role={role} onRoleChange={changeRole} notificationsOpen={notificationsOpen} setNotificationsOpen={setNotificationsOpen} />}>
@@ -255,14 +258,14 @@ function rolePath(role: Role) {
 function Landing() {
   return (
     <main className="landing">
-      <nav className="landing-nav"><Brand /><div className="landing-actions"><NavLink to="/login" className="btn btn-ghost">Sign in</NavLink><NavLink to="/register" className="btn btn-primary">Get started</NavLink></div></nav>
+      <nav className="landing-nav"><Brand /><div className="landing-actions"><NavLink to="/docs" className="docs-link">Docs</NavLink><NavLink to="/login" className="btn btn-ghost">Sign in</NavLink><NavLink to="/register" className="btn btn-primary">Get started</NavLink></div></nav>
       <section className="hero-section">
         <div className="hero-copy">
           <span className="eyebrow"><Activity size={15} /> Collaborative emergency response</span>
           <h1>Help reaches faster when a network responds together.</h1>
           <p>SafeLink coordinates trusted contacts, authorized responders, and partner organizations around a single emergency incident.</p>
-          <div className="hero-actions"><NavLink to="/register" className="btn btn-primary btn-large">Request assistance</NavLink><NavLink to="/login" className="btn btn-outline btn-large">View demo roles</NavLink></div>
-          <div className="trust-row"><span><Check size={16} /> Location consent</span><span><Check size={16} /> Role protected</span><span><Check size={16} /> Live status</span></div>
+          <div className="hero-actions"><NavLink to="/register" className="btn btn-primary btn-large">Create demo profile</NavLink><NavLink to="/login" className="btn btn-outline btn-large">View demo roles</NavLink></div>
+          <div className="trust-row"><span><Check size={16} /> Sample location</span><span><Check size={16} /> Demo roles</span><span><Check size={16} /> Live status</span></div>
         </div>
         <div className="hero-status-card">
           <div className="status-card-head"><span>Emergency status</span><span className="live-pill"><i /> Demo live</span></div>
@@ -274,7 +277,10 @@ function Landing() {
           <div className="mini-map"><MapPin size={30} /><span>DU Campus · Dhaka</span></div>
         </div>
       </section>
-      <p className="demo-disclaimer">Hackathon demonstration — not a substitute for professional emergency services.</p>
+      <footer className="demo-disclaimer">
+        <span>Demo only. SafeLink does not contact emergency services.</span>
+        <NavLink to="/docs" className="docs-link">Docs</NavLink>
+      </footer>
     </main>
   )
 }
@@ -286,7 +292,7 @@ function Login({ onSelectRole }: { onSelectRole: (role: Role) => void }) {
     navigate(rolePath(role))
   }
   return (
-    <AuthPage title="Sign in to SafeLink" subtitle="Use a demonstration account to explore each protected role.">
+    <AuthPage title="Sign in to SafeLink" subtitle="Select a label to simulate sign-in. No credentials required.">
       {(Object.keys(demoUsers) as Role[]).map(role => (
         <button key={role} className="demo-account" onClick={() => selectRole(role)}>
           <span className="account-icon">{role === 'citizen' ? <UserRound /> : role === 'responder' ? <Radio /> : <Building2 />}</span>
@@ -294,7 +300,7 @@ function Login({ onSelectRole }: { onSelectRole: (role: Role) => void }) {
           <ChevronLeft className="account-arrow" size={18} />
         </button>
       ))}
-      <p className="auth-note">Demo role selection only; no password or real account is checked. To use your own name, <NavLink to="/register">create a citizen profile</NavLink>.</p>
+      <p className="auth-note">Demo role selection only; no password or real account is checked. To try a fictional name, <NavLink to="/register">create a citizen profile</NavLink>.</p>
     </AuthPage>
   )
 }
@@ -304,7 +310,7 @@ function Register({ onSelectRole }: { onSelectRole: (role: Role) => void }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   return (
-    <AuthPage title="Create your account" subtitle="Start as a citizen in the SafeLink demonstration network.">
+    <AuthPage title="Create a demo profile" subtitle="Use a fictional name and dummy email only. Do not enter personal data.">
       <form onSubmit={e => {
         e.preventDefault()
         const profile = { name: name.trim(), email: email.trim() }
@@ -313,8 +319,8 @@ function Register({ onSelectRole }: { onSelectRole: (role: Role) => void }) {
         onSelectRole('citizen')
         navigate('/citizen')
       }} className="auth-form">
-        <label>Full name<input value={name} onChange={e => setName(e.target.value)} placeholder="Your name" required /></label>
-        <label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required /></label>
+        <label>Full name<input value={name} onChange={e => setName(e.target.value)} placeholder="Test Student" required /></label>
+        <label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="student@example.invalid" required /></label>
         <label>Account role<select defaultValue="citizen"><option value="citizen">Citizen</option></select></label>
         <button className="btn btn-primary btn-large" type="submit">Create citizen account</button>
       </form>
@@ -391,7 +397,7 @@ function Shell({ role, onRoleChange, notificationsOpen, setNotificationsOpen }: 
           <div className="sidebar-account-wrap" ref={accountMenuRef}>
             {accountMenuOpen && (
               <div className="sidebar-account-menu" id="admin-account-menu" role="menu" aria-label="Account menu">
-                <div className="account-menu-top"><span>Signed in as</span><strong>Aisha Rahman</strong><small>{demoUsers.admin.email}</small></div>
+                <div className="account-menu-top"><span>Signed in as</span><strong>Demo Admin</strong><small>{demoUsers.admin.email}</small></div>
                 <button className="logout-action" role="menuitem" onClick={signOut}><LogOut size={17} /><span>Sign out</span></button>
               </div>
             )}
@@ -400,13 +406,13 @@ function Shell({ role, onRoleChange, notificationsOpen, setNotificationsOpen }: 
               type="button"
               className={`sidebar-account ${accountMenuOpen ? 'open' : ''}`}
               onClick={() => setAccountMenuOpen(open => !open)}
-              aria-label="Account menu for Aisha Rahman"
+              aria-label="Account menu for Demo Admin"
               aria-haspopup="menu"
               aria-expanded={accountMenuOpen}
               aria-controls="admin-account-menu"
             >
-              <span className="sidebar-avatar avatar">AR<i /></span>
-              <span className="sidebar-account-identity"><strong>Aisha Rahman</strong><small>Organization admin</small></span>
+              <span className="sidebar-avatar avatar">DA<i /></span>
+              <span className="sidebar-account-identity"><strong>Demo Admin</strong><small>Organization admin</small></span>
               <ChevronDown className="account-chevron" size={17} />
             </button>
           </div>
@@ -465,10 +471,11 @@ function CitizenHome() {
   const [holding, setHolding] = useState(false)
   const holdTimer = useRef<number | null>(null)
   const [location, setLocation] = useState<Position | null>({ lat: 23.7274, lng: 90.3958, accuracy: 25 })
-  const [locationStatus, setLocationStatus] = useState('Campus area · approximate location')
+  const [locationStatus, setLocationStatus] = useState('Sample campus location')
   const active = store.incidents.find(i => i.status !== 'resolved' && i.status !== 'cancelled')
 
   const detectLocation = () => {
+    if (!window.confirm('Only use a simulated browser location. Coordinates are saved in this browser and shared with demo tabs. Continue with test GPS?')) return
     if (!navigator.geolocation) {
       setLocationStatus('GPS unavailable · simulation mode')
       return
@@ -480,8 +487,6 @@ function CitizenHome() {
       { enableHighAccuracy: true, timeout: 8000 },
     )
   }
-
-  useEffect(() => { detectLocation() }, [])
 
   const startHold = () => {
     setHolding(true)
@@ -521,7 +526,8 @@ function CitizenHome() {
         <EmergencyTracking incident={active} paused={store.escalationsPaused} onCancel={cancelIncident} />
       ) : (
         <div className="sos-panel">
-          <div className="location-line"><LocateFixed size={16} /><span>{locationStatus}</span></div>
+          <div className="location-line"><LocateFixed size={16} /><span>{locationStatus}</span>
+            <button type="button" onClick={detectLocation}>Use test GPS</button></div>
           <div className={`hold-copy ${holding ? 'holding' : ''}`}><strong>{holding ? 'Keep holding…' : 'Hold for 1 second'}</strong><span>{holding ? 'Emergency activation in progress' : 'Accessible emergency activation'}</span></div>
           <button
             className={`sos-button ${holding ? 'holding' : ''}`}
@@ -563,7 +569,7 @@ function EmergencyTracking({ incident, paused, onCancel }: { incident: Incident;
       <div className="tracking-head"><div><span className="incident-id">{incident.id}</span><h2>{statusText[incident.status] ?? 'Emergency active'}</h2></div><span className="status-badge"><i /> Active</span></div>
       <div className="progress-track">{steps.map((step, index) => <div key={step} className={index <= stepIndex ? 'complete' : ''}><span>{index < stepIndex ? <Check size={12} /> : index + 1}</span><small>{step}</small></div>)}</div>
       {incident.status === 'searching' && <AcknowledgementCountdown incident={incident} paused={paused} />}
-      {incident.responderName && <div className="assigned-person"><span className="avatar blue-avatar">{incident.responderName.split(' ').map(n => n[0]).join('')}</span><div><small>Assigned responder</small><strong>{incident.responderName}</strong></div><span className="verified"><ShieldCheck size={15} /> Authorized demo</span></div>}
+      {incident.responderName && <div className="assigned-person"><span className="avatar blue-avatar">{incident.responderName.split(' ').map(n => n[0]).join('')}</span><div><small>Assigned responder</small><strong>{incident.responderName}</strong></div><span className="verified"><ShieldCheck size={15} /> Demo assignment</span></div>}
       <div className="tracking-actions"><button className="btn btn-outline" onClick={onCancel}><X size={16} /> Cancel emergency</button><button className="btn btn-ghost" onClick={() => showToast('Trusted-contact SMS is simulated; no message was sent.', 'info')}><Bell size={16} /> View notifications</button></div>
     </section>
   )
@@ -633,8 +639,8 @@ function Contacts() {
   }
   return (
     <div className="page-with-title"><div className="page-heading"><div><span className="section-kicker">Safety network</span><h1>Trusted contacts</h1></div><button className="btn btn-primary" onClick={beginAdd}>Add contact</button></div>
-      <div className="contact-grid">{store.contacts.map(contact => <article className="contact-card" key={contact.id}><div className="contact-avatar">{contact.name.split(' ').map(n => n[0]).join('')}</div><div><h3>{contact.name}</h3><p>{contact.relationship}</p><a href={`tel:${contact.phone.replace(/\s/g, '')}`}>{contact.phone}</a></div><div className="contact-actions"><button onClick={() => beginEdit(contact)}>Edit</button><button onClick={() => remove(contact.id)}>Remove</button></div></article>)}</div>
-      {open && <div className="modal-backdrop"><form className="modal" onSubmit={save}><div className="modal-head"><h2>{editing ? 'Edit contact' : 'Add trusted contact'}</h2><button type="button" onClick={() => setOpen(false)}><X /></button></div><label>Name<input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required /></label><label>Phone number<input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} required /></label><label>Relationship<input value={form.relationship} onChange={e => setForm({ ...form, relationship: e.target.value })} required /></label><button className="btn btn-primary" type="submit">Save contact</button></form></div>}
+      <div className="contact-grid">{store.contacts.map(contact => <article className="contact-card" key={contact.id}><div className="contact-avatar">{contact.name.split(' ').map(n => n[0]).join('')}</div><div><h3>{contact.name}</h3><p>{contact.relationship}</p><small>{contact.phone}</small></div><div className="contact-actions"><button onClick={() => beginEdit(contact)}>Edit</button><button onClick={() => remove(contact.id)}>Remove</button></div></article>)}</div>
+      {open && <div className="modal-backdrop"><form className="modal" onSubmit={save}><div className="modal-head"><h2>{editing ? 'Edit contact' : 'Add trusted contact'}</h2><button type="button" onClick={() => setOpen(false)}><X /></button></div><label>Fictional name<input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required /></label><label>Dummy phone label<input placeholder="DEMO-C" pattern="DEMO-[A-Za-z]+" title="Use DEMO- followed by letters, such as DEMO-C" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} required /></label><label>Relationship<input value={form.relationship} onChange={e => setForm({ ...form, relationship: e.target.value })} required /></label><button className="btn btn-primary" type="submit">Save contact</button></form></div>}
     </div>
   )
 }
@@ -714,18 +720,18 @@ function ResponderDashboard() {
         responder.availability = 'available'
         responder.status = 'Available'
       } else responder.status = status === 'on_way' ? 'On the way' : 'Arrived'
-      current.events.push({ id: crypto.randomUUID(), type: status, message: status === 'resolved' ? 'Incident resolved; sensitive location access revoked' : status === 'on_way' ? 'Responder is on the way' : 'Responder has arrived', timestamp: current.updatedAt })
+      current.events.push({ id: crypto.randomUUID(), type: status, message: status === 'resolved' ? 'Demo incident resolved. Location remains in browser storage.' : status === 'on_way' ? 'Responder is on the way' : 'Responder has arrived', timestamp: current.updatedAt })
     })
     showToast(status === 'resolved' ? 'Demo incident resolved.' : status === 'on_way' ? 'Responder marked as on the way.' : 'Responder marked as arrived.')
   }
 
   return (
     <div className="responder-page">
-      <div className="page-heading"><div><span className="section-kicker">Responder workspace</span><h1>Good morning, Rahim</h1></div><label className="availability-toggle"><span>Availability</span><input type="checkbox" checked={self.availability === 'available'} onChange={toggleAvailability} /><i /></label></div>
+      <div className="page-heading"><div><span className="section-kicker">Responder workspace</span><h1>Demo Responder</h1></div><label className="availability-toggle"><span>Availability</span><input type="checkbox" checked={self.availability === 'available'} onChange={toggleAvailability} /><i /></label></div>
       <div className="responder-grid">
         <section className="incoming-section"><div className="section-heading"><h2>{active ? 'Active response' : 'Incoming emergency'}</h2><span className="count-pill">{active ? 1 : incident && acceptingThis ? 1 : 0}</span></div>
           {active ? (
-            <article className="incoming-card assigned-card"><div className="incoming-head"><span className="severity"><Activity size={16} /> Assigned</span><RelativeTime value={active.createdAt} /></div><h3>{active.citizenName}</h3><p><MapPin size={15} /> Precise location authorized</p><div className="response-map"><MapView position={active.position} /></div><div className="status-actions"><button className="btn btn-primary" onClick={() => updateStatus('on_way')} disabled={active.status === 'on_way' || active.status === 'arrived'}><Navigation size={16} /> On the way</button><button className="btn btn-outline" onClick={() => updateStatus('arrived')} disabled={active.status === 'arrived'}><LocateFixed size={16} /> Arrived</button><button className="btn btn-success" onClick={() => updateStatus('resolved')}><Check size={16} /> Resolve</button></div></article>
+            <article className="incoming-card assigned-card"><div className="incoming-head"><span className="severity"><Activity size={16} /> Assigned</span><RelativeTime value={active.createdAt} /></div><h3>{active.citizenName}</h3><p><MapPin size={15} /> Demo incident location</p><div className="response-map"><MapView position={active.position} /></div><div className="status-actions"><button className="btn btn-primary" onClick={() => updateStatus('on_way')} disabled={active.status === 'on_way' || active.status === 'arrived'}><Navigation size={16} /> On the way</button><button className="btn btn-outline" onClick={() => updateStatus('arrived')} disabled={active.status === 'arrived'}><LocateFixed size={16} /> Arrived</button><button className="btn btn-success" onClick={() => updateStatus('resolved')}><Check size={16} /> Resolve</button></div></article>
           ) : incident && acceptingThis ? (
             <article className="incoming-card"><div className="incoming-head"><span className="severity"><AlertTriangle size={16} /> Urgent request</span><RelativeTime value={incident.createdAt} /></div><h3>Emergency near DU campus</h3><p><MapPin size={15} /> Approximate location · assignment required for precision</p><div className="brief-location"><MapPin size={25} /><div><strong>Central Campus area</strong><small>Within 800 m of your position</small></div></div><AcknowledgementCountdown incident={incident} paused={store.escalationsPaused} /><div className="ack-actions"><button className="btn btn-primary" onClick={accept}>Accept request</button><button className="btn btn-outline" onClick={decline}>Decline</button></div></article>
           ) : <div className="empty-state compact"><Radio size={34} /><h2>No incoming requests</h2><p>{self.availability === 'available' ? 'You are visible to the matching engine.' : 'Enable availability to receive requests.'}</p></div>}
@@ -810,18 +816,18 @@ function AdminDashboard({ notificationsOpen, onToggleNotifications }: { notifica
               ref={accountTriggerRef}
               className={`admin-header-account ${accountMenuOpen ? 'open' : ''}`}
               onClick={() => setAccountMenuOpen(open => !open)}
-              aria-label="Account menu for Aisha Rahman"
+              aria-label="Account menu for Demo Admin"
               aria-haspopup="menu"
               aria-expanded={accountMenuOpen}
               aria-controls="admin-header-account-menu"
             >
-              <span className="avatar admin-header-avatar">AR<i /></span>
-              <span className="admin-header-identity"><strong>Aisha Rahman</strong><small>Admin account</small></span>
+              <span className="avatar admin-header-avatar">DA<i /></span>
+              <span className="admin-header-identity"><strong>Demo Admin</strong><small>Admin account</small></span>
               <ChevronDown className="admin-header-chevron" size={16} />
             </button>
             {accountMenuOpen && (
               <div className="admin-header-menu" id="admin-header-account-menu" role="menu" aria-label="Admin account menu">
-                <div className="account-menu-top"><span>Signed in as</span><strong>Aisha Rahman</strong><small>{demoUsers.admin.email}</small></div>
+                <div className="account-menu-top"><span>Signed in as</span><strong>Demo Admin</strong><small>{demoUsers.admin.email}</small></div>
                 <button className="logout-action" role="menuitem" onClick={signOut}><LogOut size={17} /><span>Sign out</span></button>
               </div>
             )}

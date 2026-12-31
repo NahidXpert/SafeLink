@@ -4,9 +4,9 @@ import type { Incident, Responder, Role, TrustedContact, UserProfile } from './t
 const STORE_KEY = 'safelink-demo-store-v1'
 
 export const demoUsers: Record<Role, UserProfile> = {
-  citizen: { uid: 'citizen-1', name: 'Nusrat Jahan', email: 'citizen@safelink.demo', role: 'citizen' },
-  responder: { uid: 'responder-1', name: 'Rahim Hasan', email: 'responder@safelink.demo', role: 'responder' },
-  admin: { uid: 'admin-1', name: 'Aisha Rahman', email: 'admin@safelink.demo', role: 'admin' },
+  citizen: { uid: 'citizen-1', name: 'Student Demo', email: 'citizen@safelink.demo', role: 'citizen' },
+  responder: { uid: 'responder-1', name: 'Responder One', email: 'responder@safelink.demo', role: 'responder' },
+  admin: { uid: 'admin-1', name: 'Demo Admin', email: 'admin@safelink.demo', role: 'admin' },
 }
 
 export interface DemoStore {
@@ -25,13 +25,13 @@ const seed: DemoStore = {
   escalationsPaused: false,
   acceleratedEscalation: true,
   contacts: [
-    { id: 'contact-1', name: 'Farhan Ahmed', phone: '+880 1711-123456', relationship: 'Brother' },
-    { id: 'contact-2', name: 'Mehjabin Khan', phone: '+880 1811-654321', relationship: 'Roommate' },
+    { id: 'contact-1', name: 'Contact A', phone: 'DEMO-A', relationship: 'Brother' },
+    { id: 'contact-2', name: 'Contact B', phone: 'DEMO-B', relationship: 'Roommate' },
   ],
   responders: [
-    { id: 'responder-1', name: 'Rahim Hasan', qualification: 'Community First Aid', availability: 'available', position: { lat: 23.7269, lng: 90.3928 }, organizationId: 'org-1', organizationName: 'Campus Safety, DU', status: 'Available' },
-    { id: 'responder-2', name: 'Tahmina Akter', qualification: 'Trained Safety Volunteer', availability: 'available', position: { lat: 23.7327, lng: 90.3934 }, organizationId: 'org-1', organizationName: 'Campus Safety, DU', status: 'Available' },
-    { id: 'responder-3', name: 'Arif Chowdhury', qualification: 'Community Emergency Support', availability: 'unavailable', position: { lat: 23.7208, lng: 90.3971 }, organizationId: 'org-2', organizationName: 'Safe Campus NGO', status: 'Unavailable' },
+    { id: 'responder-1', name: 'Responder One', qualification: 'Community First Aid', availability: 'available', position: { lat: 23.7269, lng: 90.3928 }, organizationId: 'org-1', organizationName: 'Campus Safety, DU', status: 'Available' },
+    { id: 'responder-2', name: 'Responder Two', qualification: 'Trained Safety Volunteer', availability: 'available', position: { lat: 23.7327, lng: 90.3934 }, organizationId: 'org-1', organizationName: 'Campus Safety, DU', status: 'Available' },
+    { id: 'responder-3', name: 'Responder Three', qualification: 'Community Emergency Support', availability: 'unavailable', position: { lat: 23.7208, lng: 90.3971 }, organizationId: 'org-2', organizationName: 'Safe Campus NGO', status: 'Unavailable' },
   ],
   incidents: [],
 }
