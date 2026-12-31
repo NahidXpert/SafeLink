@@ -1,42 +1,122 @@
 # SafeLink
 
-SafeLink is a responsive hackathon MVP for coordinating emergency SOS requests across citizens, authorized responders, and organization administrators.
+SafeLink is a responsive emergency-coordination MVP for citizens, community responders, and organization administrators. The repository currently combines a browser-based demonstration app with Firebase/Vercel integration scaffolding.
 
-## Demonstration mode
+> **Demonstration only.** SafeLink is not an emergency service. It does not contact police, ambulance services, trusted contacts, or real responders. For an actual emergency, contact the appropriate professional emergency service immediately.
 
-The app runs without credentials using local browser storage and BroadcastChannel synchronization, allowing a single-machine three-tab demonstration. Each tab keeps its selected demo role and registered citizen profile separately, while incidents and responder availability stay shared across tabs. Sign-in role buttons are demo selectors, not real credential authentication. SMS delivery and organization/responders are explicitly simulated.
+## What works in the current demo
 
-1. Start with `npm install && npm run dev`.
-2. Open `/login`.
-3. Choose the citizen account.
-4. Use “Activate without holding” or hold the red SOS button.
-5. Switch to the responder account in a second tab.
-6. Accept or decline the incoming request.
-7. Open the organization admin account in a third tab.
-8. As responder, advance status and resolve the incident.
+- Role-select sign-in for the citizen, responder, and organization administrator demo views.
+- Citizen profile registration using a name and email (stored in the current browser tab only).
+- SOS activation by press-and-hold or the accessible “Activate without holding” button.
+- Browser location permission request with a Dhaka campus demonstration location as fallback.
+- Incident status and event history shared across tabs in the same browser.
+- Responder availability, request acceptance/decline, response status updates, and incident resolution.
+- Citizen trusted-contact management and emergency history.
+- Administrator incident/responder views, summary counts, activity feed, notifications panel, and incident map.
+- Leaflet maps with OpenStreetMap tiles and demonstration safe-zone locations.
+- Responsive layouts, keyboard focus styles, and reduced-motion-aware button transitions.
 
-The demo uses a 12-second escalation window by default. The citizen profile can switch to 60 seconds or pause escalation.
+The demo uses browser `localStorage` and `BroadcastChannel` for shared demonstration data. The selected role and citizen profile use per-tab `sessionStorage`. For the three-role walkthrough, open the app in three tabs in the same browser profile and select a different demo role in each tab. Separate browsers/devices do not share this demo data.
 
-## Firebase and Vercel
+## Demo flow
 
-Copy `.env.example` to `.env.local` for browser Firebase configuration. Backend endpoints use Firebase Admin credentials in Vercel environment variables. Never expose service-account private keys through `VITE_*` variables.
+1. Install dependencies and start the Vite server as described below.
+2. Open `http://localhost:5173/login` and select **Citizen**, or use **Get started** to enter a demo name and email.
+3. Activate an SOS by holding the SOS button, or use its accessible alternative.
+4. In another tab, select the **Responder** demo role. Accept the request, then set the response to **On the way**, **Arrived**, and **Resolve**.
+5. In a third tab, select **Organization admin** to view incidents, responders, activity, and the map.
 
-- `api/incidents.ts`: authenticated SOS creation with duplicate prevention and protected location storage.
-- `api/escalate.ts`: protected server-time escalation check. It requires an admin custom claim.
-- `firestore.rules`: role and ownership protection.
-- `firestore.indexes.json`: required incident indexes.
+The browser demo uses an accelerated 12-second escalation interval by default. The citizen profile can change it to 60 seconds or pause escalation. Demo escalation events are simulated in the browser; the current responder view only represents the seeded responder account, so this is not a full multi-responder notification/acceptance service.
 
-Reliable unattended escalation requires a production scheduler or Vercel Cron calling `/api/escalate` with a protected credential.
+## Requirements and local development
 
-## Firebase custom claims
+Install a current Node.js release supported by the installed Vite version, then run:
 
-Set `role` on Firebase users to `citizen`, `responder`, or `admin` using a trusted Admin SDK process. Clients must never assign their own role.
+```bash
+npm install
+npm run dev
+```
 
-## Security notes
+Useful scripts:
 
-- Precise location is stored separately from incident metadata.
-- Responder location access is granted only after assignment.
-- Firestore rules prevent public incident and location access.
-- The demo does not place calls or send real SMS messages.
-- Community responders must not confront suspected threats.
-- For a real emergency, use the appropriate professional emergency service immediately.
+```bash
+npm run build   # Type-check and create the production frontend bundle
+npm run lint    # Run Oxlint
+npm run preview # Preview the built frontend locally
+```
+
+There is currently no automated test script in `package.json`.
+
+## Routes
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Public landing page |
+| `/login` | Demo role selector; not credential authentication |
+| `/register` | Create a per-tab citizen demo profile |
+| `/citizen` | SOS dashboard and incident tracking |
+| `/citizen/map` | Demonstration safe-zone map |
+| `/citizen/contacts` | Manage trusted contacts in browser demo data |
+| `/citizen/history` | Emergency history and event timeline |
+| `/citizen/profile` | Demo profile and escalation settings |
+| `/responder` | Responder availability, request, and response status |
+| `/admin` | Organization overview, incidents, responders, map, and activity |
+
+## Project layout
+
+```text
+api/
+  incidents.ts          Firebase Admin SOS-creation endpoint
+  escalate.ts           Firebase Admin escalation-check endpoint
+public/                 Favicons, app icons, and web manifest
+src/
+  App.tsx               Routes and demo role workflows
+  store.ts              Browser demo data, seeded accounts, and tab sync
+  types.ts              Shared data types
+  index.css             Responsive styles and interaction states
+firestore.rules         Firestore rules starter
+firestore.indexes.json  Firestore composite indexes
+vercel.json             SPA routing for Vercel
+.env.example            Firebase configuration variable names
+```
+
+## Firebase and Vercel scaffolding
+
+The current frontend does **not** initialize Firebase Authentication or Firestore. Its interactive SOS, responder, and administrator screens use browser demo storage. The files below are integration scaffolding and are not connected to those screens yet:
+
+- `api/incidents.ts` accepts an authenticated Firebase ID token, checks the role claim and duplicate active incident, then writes incident metadata, restricted location data, and initial event records.
+- `api/escalate.ts` is an admin-authenticated server-side escalation check using Firestore timestamps and a transaction. It is not scheduled automatically, and it does not currently deliver a real notification.
+- `firestore.rules` and `firestore.indexes.json` are starter Firebase configuration files. Review and test the rules against the intended authorization model before using real accounts or data.
+- `vercel.json` supplies SPA rewrites; it does not configure Firebase or an escalation scheduler.
+
+To prepare for Firebase integration:
+
+1. Create a Firebase project and enable Authentication and Firestore.
+2. Copy `.env.example` to `.env.local` for local development, and configure the corresponding variables in Vercel for deployment.
+3. Set backend service-account variables (`FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`) only in a trusted server environment. Never expose a service-account private key through a `VITE_*` variable or commit real secrets.
+4. Assign `role` custom claims (`citizen`, `responder`, or `admin`) only from a trusted Admin SDK process.
+5. Deploy and test Firestore rules and indexes, then implement and test the frontend Firebase Auth/Firestore integration before treating the API endpoints as the app's data path.
+
+The `VITE_FIREBASE_*` variables in `.env.example` are reserved for future client configuration; the current client does not consume them. No Cron job is configured. Reliable unattended escalation would require a scheduler plus a secure authorization mechanism and end-to-end tests.
+
+## Maps, notifications, and privacy limitations
+
+- Maps use OpenStreetMap tiles and attribution; tile loading requires internet access.
+- The fallback map position and listed safe zones are demonstration data, not verified real-world services.
+- Contact notifications and emergency-call UI are simulated; no SMS or phone call is placed.
+- Demo user names, incidents, availability, and location are stored in browser storage and are not appropriate for sensitive/real emergency information.
+- The demo role selector and frontend route guards are not authentication or authorization controls.
+- Do not present demo responders as officially verified, and do not encourage responders to confront suspected attackers.
+- Do not claim offline SMS, background location, real-time Firebase sync, or unattended background escalation in this version.
+
+## Deployment
+
+The project is structured for a single Vercel deployment:
+
+1. Import the repository into Vercel with the default Vite build settings (`npm run build`, output directory `dist`).
+2. Add Firebase server environment variables only if configuring the API scaffolding.
+3. Deploy Firestore rules and indexes separately through Firebase tooling or the Firebase console.
+4. Before a public demonstration, verify that only non-sensitive sample data is used and that the limitations above are visible to users.
+
+The demo frontend can be deployed without Firebase credentials. Deploying the backend endpoints does not by itself connect Firebase to the frontend or enable scheduled escalation.
