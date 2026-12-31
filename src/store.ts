@@ -94,8 +94,33 @@ export function useDemoStore() {
   return { store, update }
 }
 
+export function setEscalationsPaused(draft: DemoStore, paused: boolean) {
+  if (draft.escalationsPaused === paused) return
+
+  const now = Date.now()
+  for (const incident of draft.incidents) {
+    if (incident.status !== 'searching') continue
+
+    if (paused) {
+      incident.pausedAcknowledgementRemainingMs = incident.awaitingAcknowledgementUntil
+        ? Math.max(0, new Date(incident.awaitingAcknowledgementUntil).getTime() - now)
+        : (incident.acknowledgementWindowSeconds ?? 60) * 1000
+      incident.awaitingAcknowledgementUntil = undefined
+    } else if (incident.pausedAcknowledgementRemainingMs !== undefined) {
+      incident.awaitingAcknowledgementUntil = new Date(
+        now + incident.pausedAcknowledgementRemainingMs,
+      ).toISOString()
+      delete incident.pausedAcknowledgementRemainingMs
+    }
+  }
+
+  draft.escalationsPaused = paused
+}
+
 export function makeIncident(position: { lat: number; lng: number }): Incident {
   const createdAt = now()
+  const store = readStore()
+  const acknowledgementWindowSeconds = store.acceleratedEscalation ? 12 : 60
   return {
     id: `SOS-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
     citizenId: demoUsers.citizen.uid,
@@ -107,7 +132,13 @@ export function makeIncident(position: { lat: number; lng: number }): Incident {
     organizationId: 'org-1',
     organizationName: 'Campus Safety, DU',
     escalationIndex: 0,
-    awaitingAcknowledgementUntil: new Date(Date.now() + (readStore().acceleratedEscalation ? 12 : 60) * 1000).toISOString(),
+    acknowledgementWindowSeconds,
+    awaitingAcknowledgementUntil: store.escalationsPaused
+      ? undefined
+      : new Date(Date.now() + acknowledgementWindowSeconds * 1000).toISOString(),
+    pausedAcknowledgementRemainingMs: store.escalationsPaused
+      ? acknowledgementWindowSeconds * 1000
+      : undefined,
     events: [
       { id: crypto.randomUUID(), type: 'sos', message: 'SOS activated', timestamp: createdAt },
       { id: crypto.randomUUID(), type: 'search', message: 'Searching for an available responder', timestamp: createdAt },

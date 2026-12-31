@@ -11,11 +11,13 @@ SafeLink is a responsive emergency-coordination MVP for citizens, community resp
 - SOS activation by press-and-hold or the accessible “Activate without holding” button.
 - Browser location permission request with a Dhaka campus demonstration location as fallback.
 - Incident status and event history shared across tabs in the same browser.
+- Live acknowledgement countdowns, pausable escalation windows, and relative activity timestamps.
 - Responder availability, request acceptance/decline, response status updates, and incident resolution.
 - Citizen trusted-contact management and emergency history.
 - Administrator incident/responder views, summary counts, activity feed, notifications panel, and incident map.
-- Leaflet maps with OpenStreetMap tiles and demonstration safe-zone locations.
-- Responsive layouts, keyboard focus styles, and reduced-motion-aware button transitions.
+- Leaflet maps with OpenStreetMap tiles, safe-zone markers, and map focus controls.
+- Action feedback toasts that clearly identify simulated outcomes.
+- Responsive layouts, keyboard focus styles, and reduced-motion-aware interaction animations.
 
 The demo uses browser `localStorage` and `BroadcastChannel` for shared demonstration data. The selected role and citizen profile use per-tab `sessionStorage`. For the three-role walkthrough, open the app in three tabs in the same browser profile and select a different demo role in each tab. Separate browsers/devices do not share this demo data.
 
@@ -27,7 +29,7 @@ The demo uses browser `localStorage` and `BroadcastChannel` for shared demonstra
 4. In another tab, select the **Responder** demo role. Accept the request, then set the response to **On the way**, **Arrived**, and **Resolve**.
 5. In a third tab, select **Organization admin** to view incidents, responders, activity, and the map.
 
-The browser demo uses an accelerated 12-second escalation interval by default. The citizen profile can change it to 60 seconds or pause escalation. Demo escalation events are simulated in the browser; the current responder view only represents the seeded responder account, so this is not a full multi-responder notification/acceptance service.
+The browser demo uses an accelerated 12-second escalation interval by default. The citizen profile can change it to 60 seconds or pause escalation; pausing preserves the remaining acknowledgement time. Demo escalation events are simulated in the browser; the current responder view only represents the seeded responder account, so this is not a full multi-responder notification/acceptance service.
 
 ## Requirements and local development
 

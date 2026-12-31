@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
-import { MapContainer, Marker, Popup, TileLayer, Circle } from 'react-leaflet'
+import { MapContainer, Marker, Popup, TileLayer, Circle, useMap } from 'react-leaflet'
 import { Icon } from 'leaflet'
 import markerIconUrl from 'leaflet/dist/images/marker-icon.png'
 import markerIconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png'
@@ -10,7 +10,7 @@ import {
   MapPin, Menu, Phone, ShieldCheck, UserRound, Users, X, Check,
   Building2, Activity, Radio, LogOut, LocateFixed, Navigation, ChevronDown,
 } from 'lucide-react'
-import { demoUsers, makeIncident, useDemoStore } from './store'
+import { demoUsers, makeIncident, setEscalationsPaused, useDemoStore } from './store'
 import type { Incident, Position, Role, TrustedContact } from './types'
 
 const mapMarkerIcon = new Icon({
@@ -23,11 +23,119 @@ const mapMarkerIcon = new Icon({
   shadowSize: [41, 41],
 })
 
+const demoSafeZones = [
+  { name: 'Central Library', lat: 23.7288, lng: 90.3928, radius: 180 },
+  { name: 'Medical Centre', lat: 23.7304, lng: 90.3961, radius: 150 },
+]
+
 const roleLabels: Record<Role, string> = {
   citizen: 'Citizen',
   responder: 'Responder',
   admin: 'Organization admin',
 }
+
+type ToastTone = 'success' | 'info'
+interface ToastNotice {
+  id: string
+  message: string
+  tone: ToastTone
+}
+
+function showToast(message: string, tone: ToastTone = 'success') {
+  window.dispatchEvent(new CustomEvent<ToastNotice>('safelink-toast', {
+    detail: { id: crypto.randomUUID(), message, tone },
+  }))
+}
+
+function ToastViewport() {
+  const [toast, setToast] = useState<ToastNotice | null>(null)
+  const timeout = useRef<number | null>(null)
+
+  useEffect(() => {
+    const receiveToast = (event: Event) => {
+      const notice = (event as CustomEvent<ToastNotice>).detail
+      if (!notice) return
+      if (timeout.current !== null) window.clearTimeout(timeout.current)
+      setToast(notice)
+      timeout.current = window.setTimeout(() => {
+        setToast(current => current?.id === notice.id ? null : current)
+      }, 3800)
+    }
+    window.addEventListener('safelink-toast', receiveToast)
+    return () => {
+      window.removeEventListener('safelink-toast', receiveToast)
+      if (timeout.current !== null) window.clearTimeout(timeout.current)
+    }
+  }, [])
+
+  if (!toast) return null
+  return (
+    <div className={`demo-toast ${toast.tone}`} role="status" aria-live="polite">
+      {toast.tone === 'success' ? <Check size={18} /> : <Bell size={18} />}
+      <span>{toast.message}</span>
+      <button onClick={() => setToast(null)} aria-label="Dismiss notification"><X size={17} /></button>
+    </div>
+  )
+}
+
+function RelativeTime({ value, className }: { value: string; className?: string }) {
+  const [now, setNow] = useState<number | null>(null)
+  useEffect(() => {
+    const initial = window.setTimeout(() => setNow(Date.now()), 0)
+    const interval = window.setInterval(() => setNow(Date.now()), 15000)
+    return () => {
+      window.clearTimeout(initial)
+      window.clearInterval(interval)
+    }
+  }, [])
+
+  const timestamp = new Date(value)
+  const elapsedSeconds = now === null ? 0 : Math.max(0, Math.floor((now - timestamp.getTime()) / 1000))
+  const label = elapsedSeconds < 10 ? 'just now'
+    : elapsedSeconds < 60 ? `${elapsedSeconds}s ago`
+      : elapsedSeconds < 3600 ? `${Math.floor(elapsedSeconds / 60)}m ago`
+        : elapsedSeconds < 86400 ? `${Math.floor(elapsedSeconds / 3600)}h ago`
+          : `${Math.floor(elapsedSeconds / 86400)}d ago`
+  return <time className={className} dateTime={value} title={timestamp.toLocaleString()} aria-label={timestamp.toLocaleString()}>{label}</time>
+}
+
+function formatCountdown(seconds: number) {
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function AcknowledgementCountdown({ incident, paused }: { incident: Incident; paused: boolean }) {
+  const [now, setNow] = useState<number | null>(null)
+  useEffect(() => {
+    if (paused) return
+    const initial = window.setTimeout(() => setNow(Date.now()), 0)
+    const interval = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => {
+      window.clearTimeout(initial)
+      window.clearInterval(interval)
+    }
+  }, [paused])
+
+  const windowMs = (incident.acknowledgementWindowSeconds ?? 60) * 1000
+  const remainingMs = paused
+    ? incident.pausedAcknowledgementRemainingMs ?? windowMs
+    : incident.awaitingAcknowledgementUntil
+      ? now === null
+        ? windowMs
+        : Math.max(0, new Date(incident.awaitingAcknowledgementUntil).getTime() - now)
+      : null
+  if (remainingMs === null) return null
+
+  const remainingSeconds = Math.ceil(remainingMs / 1000)
+  const progress = Math.min(100, Math.max(0, ((windowMs - remainingMs) / windowMs) * 100))
+  return (
+    <div className="ack-countdown">
+      <div><span><Clock3 size={15} /> {paused ? 'Demo escalation paused' : 'Next demo escalation'}</span><strong>{paused ? 'Paused' : formatCountdown(remainingSeconds)}</strong></div>
+      <div className="ack-progress" role="progressbar" aria-label="Acknowledgement window elapsed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><span style={{ width: `${progress}%` }} /></div>
+      <small>Simulated responder acknowledgement window</small>
+    </div>
+  )
+}
+
 const CITIZEN_PROFILE_KEY = 'safelink-demo-citizen-profile'
 
 interface CitizenProfileData {
@@ -87,9 +195,13 @@ function App() {
           incident.escalationIndex = nextIndex
 
           if (responder) {
+            const acknowledgementWindowSeconds = draft.acceleratedEscalation ? 12 : 60
+            incident.acknowledgementWindowSeconds = acknowledgementWindowSeconds
             incident.awaitingAcknowledgementUntil = new Date(
-              now + (draft.acceleratedEscalation ? 12 : 60) * 1000,
+              now + acknowledgementWindowSeconds * 1000,
             ).toISOString()
+            delete incident.pausedAcknowledgementRemainingMs
+            delete incident.declinedResponderId
             incident.updatedAt = new Date().toISOString()
             incident.events.push({
               id: crypto.randomUUID(),
@@ -131,6 +243,7 @@ function App() {
           <Route path="/admin" element={role === 'admin' ? <AdminDashboard notificationsOpen={notificationsOpen} onToggleNotifications={() => setNotificationsOpen(open => !open)} /> : <Navigate to={rolePath(role)} />} />
         </Route>
       </Routes>
+      <ToastViewport />
     </BrowserRouter>
   )
 }
@@ -321,7 +434,7 @@ function Shell({ role, onRoleChange, notificationsOpen, setNotificationsOpen }: 
           <div className="notification-panel-head"><div><strong>Notifications</strong><small>Recent emergency activity</small></div><button onClick={() => setNotificationsOpen(false)} aria-label="Close notifications"><X size={18} /></button></div>
           {recentNotifications.length ? recentNotifications.map(notification => (
             <button className="notification-item" key={notification.id} onClick={() => navigateToAdminSection('activity')}>
-              <span className="feed-dot" /><span><strong>{notification.message}</strong><small>{notification.incidentId} · {new Date(notification.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></span>
+              <span className="feed-dot" /><span><strong>{notification.message}</strong><small>{notification.incidentId} · <RelativeTime value={notification.timestamp} /></small></span>
             </button>
           )) : <p className="notification-empty">No notifications yet. New incident activity will appear here.</p>}
           <button className="notification-all" onClick={() => navigateToAdminSection('activity')}>View activity feed</button>
@@ -386,6 +499,7 @@ function CitizenHome() {
       incident.citizenName = citizenProfile.name
       draft.incidents.unshift(incident)
     })
+    showToast('Demo SOS activated. No real emergency service was contacted.')
   }
   const cancelIncident = () => {
     if (!active) return
@@ -397,13 +511,14 @@ function CitizenHome() {
       incident.cancelledReason = 'Cancelled by citizen'
       incident.events.push({ id: crypto.randomUUID(), type: 'cancelled', message: 'Emergency cancelled by citizen', timestamp: incident.updatedAt })
     })
+    showToast('Demo emergency cancelled.')
   }
 
   return (
     <div className="citizen-page">
       <section className="welcome-row"><div><span className="section-kicker">Good morning</span><h1>Are you safe, {citizenProfile.name.trim().split(/\s+/)[0]}?</h1></div><span className="network-state"><i /> Network ready</span></section>
       {active ? (
-        <EmergencyTracking incident={active} onCancel={cancelIncident} />
+        <EmergencyTracking incident={active} paused={store.escalationsPaused} onCancel={cancelIncident} />
       ) : (
         <div className="sos-panel">
           <div className="location-line"><LocateFixed size={16} /><span>{locationStatus}</span></div>
@@ -426,14 +541,14 @@ function CitizenHome() {
       <div className="quick-grid">
         <NavLink to="/citizen/contacts" className="quick-card"><span className="quick-icon blue"><ContactRound /></span><span><strong>Trusted contacts</strong><small>{store.contacts.length} people added</small></span></NavLink>
         <NavLink to="/citizen/map" className="quick-card"><span className="quick-icon green"><MapPin /></span><span><strong>Safe zones</strong><small>View nearby locations</small></span></NavLink>
-        <button className="quick-card" onClick={() => alert('For a real emergency, call your local emergency service. In this demo, no call is placed.') }><span className="quick-icon amber"><Phone /></span><span><strong>Emergency call</strong><small>View local helpline</small></span></button>
+        <button className="quick-card" onClick={() => showToast('For a real emergency, call your local emergency service. No call is placed in this demo.', 'info')}><span className="quick-icon amber"><Phone /></span><span><strong>Emergency call</strong><small>View local helpline</small></span></button>
       </div>
       {store.incidents.length > 0 && <RecentActivity incidents={store.incidents} />}
     </div>
   )
 }
 
-function EmergencyTracking({ incident, onCancel }: { incident: Incident; onCancel: () => void }) {
+function EmergencyTracking({ incident, paused, onCancel }: { incident: Incident; paused: boolean; onCancel: () => void }) {
   const statusText: Record<string, string> = {
     searching: 'Searching for responder',
     assigned: 'Responder assigned',
@@ -447,38 +562,51 @@ function EmergencyTracking({ incident, onCancel }: { incident: Incident; onCance
     <section className="tracking-card">
       <div className="tracking-head"><div><span className="incident-id">{incident.id}</span><h2>{statusText[incident.status] ?? 'Emergency active'}</h2></div><span className="status-badge"><i /> Active</span></div>
       <div className="progress-track">{steps.map((step, index) => <div key={step} className={index <= stepIndex ? 'complete' : ''}><span>{index < stepIndex ? <Check size={12} /> : index + 1}</span><small>{step}</small></div>)}</div>
+      {incident.status === 'searching' && <AcknowledgementCountdown incident={incident} paused={paused} />}
       {incident.responderName && <div className="assigned-person"><span className="avatar blue-avatar">{incident.responderName.split(' ').map(n => n[0]).join('')}</span><div><small>Assigned responder</small><strong>{incident.responderName}</strong></div><span className="verified"><ShieldCheck size={15} /> Authorized demo</span></div>}
-      <div className="tracking-actions"><button className="btn btn-outline" onClick={onCancel}><X size={16} /> Cancel emergency</button><button className="btn btn-ghost" onClick={() => alert('Demo simulated SMS was sent to your trusted contacts.')}><Bell size={16} /> View notifications</button></div>
+      <div className="tracking-actions"><button className="btn btn-outline" onClick={onCancel}><X size={16} /> Cancel emergency</button><button className="btn btn-ghost" onClick={() => showToast('Trusted-contact SMS is simulated; no message was sent.', 'info')}><Bell size={16} /> View notifications</button></div>
     </section>
   )
 }
 
 function RecentActivity({ incidents }: { incidents: Incident[] }) {
   return (
-    <section className="activity-section"><div className="section-heading"><h2>Recent activity</h2><NavLink to="/citizen/history">View all</NavLink></div><div className="activity-list">{incidents.slice(0, 3).map(i => <div className="activity-row" key={i.id}><span className={`activity-icon ${i.status}`}><AlertTriangle size={17} /></span><div><strong>{i.id}</strong><small>{i.events[i.events.length - 1]?.message}</small></div><time>{new Date(i.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></div>)}</div></section>
+      <section className="activity-section"><div className="section-heading"><h2>Recent activity</h2><NavLink to="/citizen/history">View all</NavLink></div><div className="activity-list">{incidents.slice(0, 3).map(i => <div className="activity-row" key={i.id}><span className={`activity-icon ${i.status}`}><AlertTriangle size={17} /></span><div><strong>{i.id}</strong><small>{i.events[i.events.length - 1]?.message}</small></div><RelativeTime value={i.createdAt} /></div>)}</div></section>
   )
 }
 
 function CitizenMap() {
   const position = { lat: 23.7274, lng: 90.3958 }
-  const safeZones = [
-    { name: 'Central Library', lat: 23.7288, lng: 90.3928 },
-    { name: 'Medical Centre', lat: 23.7304, lng: 90.3961 },
-  ]
+  const [focusPosition, setFocusPosition] = useState<Position | undefined>()
+  const focusZone = (zone: Position) => {
+    setFocusPosition(zone)
+    document.querySelector('.leaflet-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
   return (
     <div className="page-with-title"><div className="page-heading"><div><span className="section-kicker">Live map</span><h1>Safe zones near you</h1></div></div>
-      <div className="map-layout"><div className="leaflet-card"><MapView position={position} /></div><aside className="map-side"><h2>Nearby safe zones</h2>{safeZones.map(zone => <div className="zone-row" key={zone.name}><span><ShieldCheck /></span><div><strong>{zone.name}</strong><small>Staffed demonstration zone</small></div><NavLink to="#">View</NavLink></div>)}</aside></div>
+      <div className="map-layout"><div className="leaflet-card"><MapView position={position} focusPosition={focusPosition} safeZones={demoSafeZones} /></div><aside className="map-side"><h2>Nearby safe zones</h2>{demoSafeZones.map(zone => <div className="zone-row" key={zone.name}><span><ShieldCheck /></span><div><strong>{zone.name}</strong><small>Staffed demonstration zone</small></div><button className="zone-focus-button" onClick={() => focusZone(zone)}><Navigation size={13} /> View</button></div>)}</aside></div>
     </div>
   )
 }
 
-function MapView({ position }: { position: Position }) {
+function MapFocus({ position }: { position: Position }) {
+  const map = useMap()
+  useEffect(() => {
+    map.flyTo([position.lat, position.lng], 16, { duration: 0.8 })
+  }, [map, position.lat, position.lng])
+  return null
+}
+
+function MapView({ position, focusPosition, safeZones = [] }: { position: Position; focusPosition?: Position; safeZones?: typeof demoSafeZones }) {
   return (
     <MapContainer center={[position.lat, position.lng]} zoom={15} scrollWheelZoom className="map">
+      {focusPosition && <MapFocus position={focusPosition} />}
       <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
       <Marker position={[position.lat, position.lng]} icon={mapMarkerIcon}><Popup>Your approximate location</Popup></Marker>
-      <Circle center={[23.7288, 90.3928]} radius={180} pathOptions={{ color: '#059669', fillOpacity: 0.08 }} />
-      <Circle center={[23.7304, 90.3961]} radius={150} pathOptions={{ color: '#2563EB', fillOpacity: 0.08 }} />
+      {safeZones.flatMap((zone, index) => [
+        <Circle key={`zone-area-${zone.name}`} center={[zone.lat, zone.lng]} radius={zone.radius} pathOptions={{ color: index === 0 ? '#059669' : '#2563EB', fillOpacity: 0.08 }} />,
+        <Marker key={`zone-marker-${zone.name}`} position={[zone.lat, zone.lng]} icon={mapMarkerIcon}><Popup><strong>{zone.name}</strong><br />Staffed demonstration zone</Popup></Marker>,
+      ])}
     </MapContainer>
   )
 }
@@ -497,8 +625,12 @@ function Contacts() {
       else draft.contacts.push({ id: crypto.randomUUID(), ...form })
     })
     setOpen(false)
+    showToast(editing ? 'Trusted contact updated.' : 'Trusted contact added.')
   }
-  const remove = (id: string) => update(draft => { draft.contacts = draft.contacts.filter(c => c.id !== id) })
+  const remove = (id: string) => {
+    update(draft => { draft.contacts = draft.contacts.filter(c => c.id !== id) })
+    showToast('Trusted contact removed.', 'info')
+  }
   return (
     <div className="page-with-title"><div className="page-heading"><div><span className="section-kicker">Safety network</span><h1>Trusted contacts</h1></div><button className="btn btn-primary" onClick={beginAdd}>Add contact</button></div>
       <div className="contact-grid">{store.contacts.map(contact => <article className="contact-card" key={contact.id}><div className="contact-avatar">{contact.name.split(' ').map(n => n[0]).join('')}</div><div><h3>{contact.name}</h3><p>{contact.relationship}</p><a href={`tel:${contact.phone.replace(/\s/g, '')}`}>{contact.phone}</a></div><div className="contact-actions"><button onClick={() => beginEdit(contact)}>Edit</button><button onClick={() => remove(contact.id)}>Remove</button></div></article>)}</div>
@@ -511,7 +643,7 @@ function HistoryPage() {
   const { store } = useDemoStore()
   return (
     <div className="page-with-title"><div className="page-heading"><div><span className="section-kicker">Accountability</span><h1>Emergency history</h1></div></div>
-      {store.incidents.length === 0 ? <div className="empty-state"><ShieldCheck size={40} /><h2>No emergencies recorded</h2><p>Your SOS and response history will appear here.</p></div> : <div className="history-list">{store.incidents.map(i => <article className="history-card" key={i.id}><div className="history-status"><span className={`status-dot ${i.status}`} /><div><strong>{i.id}</strong><small>{statusLabel(i.status)}</small></div></div><time>{new Date(i.createdAt).toLocaleString()}</time><div className="timeline">{i.events.map(e => <div key={e.id}><i /><span>{e.message}</span><small>{new Date(e.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</small></div>)}</div></article>)}</div>}
+      {store.incidents.length === 0 ? <div className="empty-state"><ShieldCheck size={40} /><h2>No emergencies recorded</h2><p>Your SOS and response history will appear here.</p></div> : <div className="history-list">{store.incidents.map(i => <article className="history-card" key={i.id}><div className="history-status"><span className={`status-dot ${i.status}`} /><div><strong>{i.id}</strong><small>{statusLabel(i.status)}</small></div></div><RelativeTime value={i.createdAt} /><div className="timeline">{i.events.map(e => <div key={e.id}><i /><span>{e.message}</span><RelativeTime value={e.timestamp} /></div>)}</div></article>)}</div>}
     </div>
   )
 }
@@ -521,7 +653,7 @@ function CitizenProfile() {
   const [citizenProfile] = useState(readCitizenProfile)
   const initials = citizenProfile.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
   return (
-    <div className="page-with-title"><div className="page-heading"><div><span className="section-kicker">Profile</span><h1>Settings</h1></div></div><section className="settings-card"><div className="profile-row"><span className="profile-avatar">{initials}</span><div><strong>{citizenProfile.name}</strong><small>{citizenProfile.email}</small></div></div><label className="toggle-row"><div><strong>Accelerated demo escalation</strong><small>Use 12-second windows instead of 60 seconds</small></div><input type="checkbox" checked={store.acceleratedEscalation} onChange={e => update(d => { d.acceleratedEscalation = e.target.checked })} /></label><label className="toggle-row"><div><strong>Pause escalation</strong><small>Pause automatic responder escalation</small></div><input type="checkbox" checked={store.escalationsPaused} onChange={e => update(d => { d.escalationsPaused = e.target.checked })} /></label></section></div>
+    <div className="page-with-title"><div className="page-heading"><div><span className="section-kicker">Profile</span><h1>Settings</h1></div></div><section className="settings-card"><div className="profile-row"><span className="profile-avatar">{initials}</span><div><strong>{citizenProfile.name}</strong><small>{citizenProfile.email}</small></div></div><label className="toggle-row"><div><strong>Accelerated demo escalation</strong><small>Use 12-second windows instead of 60 seconds</small></div><input type="checkbox" checked={store.acceleratedEscalation} onChange={e => update(d => { d.acceleratedEscalation = e.target.checked })} /></label><label className="toggle-row"><div><strong>Pause escalation</strong><small>Pause automatic responder escalation</small></div><input type="checkbox" checked={store.escalationsPaused} onChange={e => update(d => setEscalationsPaused(d, e.target.checked))} /></label></section></div>
   )
 }
 
@@ -531,12 +663,15 @@ function ResponderDashboard() {
   const incident = store.incidents.find(i => i.status === 'searching')
   const active = store.incidents.find(i => i.responderId === self.id && i.status !== 'resolved' && i.status !== 'cancelled')
   const eligible = store.responders.filter(r => r.availability === 'available')
-  const acceptingThis = Boolean(incident && eligible[incident.escalationIndex]?.id === self.id)
+  const acceptingThis = Boolean(incident && eligible[incident.escalationIndex]?.id === self.id && incident.declinedResponderId !== self.id)
 
-  const toggleAvailability = () => update(draft => {
-    const responder = draft.responders.find(r => r.id === self.id)!
-    responder.availability = responder.availability === 'available' ? 'unavailable' : 'available'
-  })
+  const toggleAvailability = () => {
+    update(draft => {
+      const responder = draft.responders.find(r => r.id === self.id)!
+      responder.availability = responder.availability === 'available' ? 'unavailable' : 'available'
+    })
+    showToast(self.availability === 'available' ? 'You are now unavailable for demo requests.' : 'You are available for demo requests.')
+  }
   const accept = () => {
     if (!incident) return
     update(draft => {
@@ -549,30 +684,40 @@ function ResponderDashboard() {
       current.responderId = responder.id
       current.responderName = responder.name
       current.awaitingAcknowledgementUntil = undefined
+      delete current.pausedAcknowledgementRemainingMs
       current.updatedAt = new Date().toISOString()
       current.events.push({ id: crypto.randomUUID(), type: 'assigned', message: `${responder.name} accepted and was assigned`, timestamp: current.updatedAt })
     })
+    showToast('Demo request accepted.')
   }
-  const decline = () => update(draft => {
-    const current = draft.incidents.find(i => i.id === incident?.id)
-    if (!current || current.status !== 'searching') return
-    current.escalationIndex += 1
-    current.awaitingAcknowledgementUntil = new Date(Date.now() + (draft.acceleratedEscalation ? 12 : 60) * 1000).toISOString()
-    current.updatedAt = new Date().toISOString()
-    current.events.push({ id: crypto.randomUUID(), type: 'declined', message: 'Rahim Hasan declined; escalating to the next responder', timestamp: current.updatedAt })
-  })
-  const updateStatus = (status: 'on_way' | 'arrived' | 'resolved') => update(draft => {
-    if (!active) return
-    const current = draft.incidents.find(i => i.id === active.id)!
-    current.status = status === 'resolved' ? 'resolved' : status
-    current.updatedAt = new Date().toISOString()
-    const responder = draft.responders.find(r => r.id === self.id)!
-    if (status === 'resolved') {
-      responder.availability = 'available'
-      responder.status = 'Available'
-    } else responder.status = status === 'on_way' ? 'On the way' : 'Arrived'
-    current.events.push({ id: crypto.randomUUID(), type: status, message: status === 'resolved' ? 'Incident resolved; sensitive location access revoked' : status === 'on_way' ? 'Responder is on the way' : 'Responder has arrived', timestamp: current.updatedAt })
-  })
+  const decline = () => {
+    update(draft => {
+      const current = draft.incidents.find(i => i.id === incident?.id)
+      if (!current || current.status !== 'searching') return
+      current.declinedResponderId = self.id
+      const acknowledgementWindowSeconds = draft.acceleratedEscalation ? 12 : 60
+      current.acknowledgementWindowSeconds = acknowledgementWindowSeconds
+      current.awaitingAcknowledgementUntil = new Date(Date.now() + acknowledgementWindowSeconds * 1000).toISOString()
+      current.updatedAt = new Date().toISOString()
+      current.events.push({ id: crypto.randomUUID(), type: 'declined', actor: self.id, message: `${self.name} declined; demo escalation will continue`, timestamp: current.updatedAt })
+    })
+    showToast('Request declined. Demo escalation will continue.', 'info')
+  }
+  const updateStatus = (status: 'on_way' | 'arrived' | 'resolved') => {
+    update(draft => {
+      if (!active) return
+      const current = draft.incidents.find(i => i.id === active.id)!
+      current.status = status === 'resolved' ? 'resolved' : status
+      current.updatedAt = new Date().toISOString()
+      const responder = draft.responders.find(r => r.id === self.id)!
+      if (status === 'resolved') {
+        responder.availability = 'available'
+        responder.status = 'Available'
+      } else responder.status = status === 'on_way' ? 'On the way' : 'Arrived'
+      current.events.push({ id: crypto.randomUUID(), type: status, message: status === 'resolved' ? 'Incident resolved; sensitive location access revoked' : status === 'on_way' ? 'Responder is on the way' : 'Responder has arrived', timestamp: current.updatedAt })
+    })
+    showToast(status === 'resolved' ? 'Demo incident resolved.' : status === 'on_way' ? 'Responder marked as on the way.' : 'Responder marked as arrived.')
+  }
 
   return (
     <div className="responder-page">
@@ -580,9 +725,9 @@ function ResponderDashboard() {
       <div className="responder-grid">
         <section className="incoming-section"><div className="section-heading"><h2>{active ? 'Active response' : 'Incoming emergency'}</h2><span className="count-pill">{active ? 1 : incident && acceptingThis ? 1 : 0}</span></div>
           {active ? (
-            <article className="incoming-card assigned-card"><div className="incoming-head"><span className="severity"><Activity size={16} /> Assigned</span><time>{new Date(active.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></div><h3>{active.citizenName}</h3><p><MapPin size={15} /> Precise location authorized</p><div className="response-map"><MapView position={active.position} /></div><div className="status-actions"><button className="btn btn-primary" onClick={() => updateStatus('on_way')} disabled={active.status === 'on_way' || active.status === 'arrived'}><Navigation size={16} /> On the way</button><button className="btn btn-outline" onClick={() => updateStatus('arrived')} disabled={active.status === 'arrived'}><LocateFixed size={16} /> Arrived</button><button className="btn btn-success" onClick={() => updateStatus('resolved')}><Check size={16} /> Resolve</button></div></article>
+            <article className="incoming-card assigned-card"><div className="incoming-head"><span className="severity"><Activity size={16} /> Assigned</span><RelativeTime value={active.createdAt} /></div><h3>{active.citizenName}</h3><p><MapPin size={15} /> Precise location authorized</p><div className="response-map"><MapView position={active.position} /></div><div className="status-actions"><button className="btn btn-primary" onClick={() => updateStatus('on_way')} disabled={active.status === 'on_way' || active.status === 'arrived'}><Navigation size={16} /> On the way</button><button className="btn btn-outline" onClick={() => updateStatus('arrived')} disabled={active.status === 'arrived'}><LocateFixed size={16} /> Arrived</button><button className="btn btn-success" onClick={() => updateStatus('resolved')}><Check size={16} /> Resolve</button></div></article>
           ) : incident && acceptingThis ? (
-            <article className="incoming-card"><div className="incoming-head"><span className="severity"><AlertTriangle size={16} /> Urgent request</span><time>Just now</time></div><h3>Emergency near DU campus</h3><p><MapPin size={15} /> Approximate location · assignment required for precision</p><div className="brief-location"><MapPin size={25} /><div><strong>Central Campus area</strong><small>Within 800 m of your position</small></div></div><div className="ack-actions"><button className="btn btn-primary" onClick={accept}>Accept request</button><button className="btn btn-outline" onClick={decline}>Decline</button></div></article>
+            <article className="incoming-card"><div className="incoming-head"><span className="severity"><AlertTriangle size={16} /> Urgent request</span><RelativeTime value={incident.createdAt} /></div><h3>Emergency near DU campus</h3><p><MapPin size={15} /> Approximate location · assignment required for precision</p><div className="brief-location"><MapPin size={25} /><div><strong>Central Campus area</strong><small>Within 800 m of your position</small></div></div><AcknowledgementCountdown incident={incident} paused={store.escalationsPaused} /><div className="ack-actions"><button className="btn btn-primary" onClick={accept}>Accept request</button><button className="btn btn-outline" onClick={decline}>Decline</button></div></article>
           ) : <div className="empty-state compact"><Radio size={34} /><h2>No incoming requests</h2><p>{self.availability === 'available' ? 'You are visible to the matching engine.' : 'Enable availability to receive requests.'}</p></div>}
         </section>
         <aside className="response-summary"><h2>Today's summary</h2><div className="summary-number"><strong>{store.incidents.filter(i => i.responderId === self.id).length}</strong><span>Assigned incidents</span></div><div className="summary-row"><span>Average response</span><strong>3m 12s</strong></div><div className="summary-row"><span>Qualification</span><strong>{self.qualification}</strong></div><h3>Response history</h3>{store.incidents.filter(i => i.responderId === self.id).slice(0, 4).map(i => <div className="history-mini" key={i.id}><span className="status-dot resolved" /><div><strong>{i.id}</strong><small>{statusLabel(i.status)}</small></div></div>)}</aside>
@@ -627,21 +772,28 @@ function AdminDashboard({ notificationsOpen, onToggleNotifications }: { notifica
     navigate('/login', { replace: true })
   }
 
-  const toggleResponder = (id: string) => update(draft => {
-    const responder = draft.responders.find(r => r.id === id)!
-    if (responder.availability === 'assigned') return
-    responder.availability = responder.availability === 'available' ? 'unavailable' : 'available'
-  })
-  const resolveIncident = (id: string) => update(draft => {
-    const incident = draft.incidents.find(i => i.id === id)!
-    incident.status = 'resolved'
-    incident.updatedAt = new Date().toISOString()
-    incident.events.push({ id: crypto.randomUUID(), type: 'resolved', message: 'Resolved by organization administrator', timestamp: incident.updatedAt })
-    if (incident.responderId) {
-      const responder = draft.responders.find(r => r.id === incident.responderId)!
-      if (responder) { responder.availability = 'available'; responder.status = 'Available' }
-    }
-  })
+  const toggleResponder = (id: string) => {
+    const responder = store.responders.find(r => r.id === id)
+    if (!responder || responder.availability === 'assigned') return
+    update(draft => {
+      const current = draft.responders.find(r => r.id === id)!
+      current.availability = current.availability === 'available' ? 'unavailable' : 'available'
+    })
+    showToast(`${responder.name} is now ${responder.availability === 'available' ? 'unavailable' : 'available'}.`)
+  }
+  const resolveIncident = (id: string) => {
+    update(draft => {
+      const incident = draft.incidents.find(i => i.id === id)!
+      incident.status = 'resolved'
+      incident.updatedAt = new Date().toISOString()
+      incident.events.push({ id: crypto.randomUUID(), type: 'resolved', message: 'Resolved by organization administrator', timestamp: incident.updatedAt })
+      if (incident.responderId) {
+        const responder = draft.responders.find(r => r.id === incident.responderId)!
+        if (responder) { responder.availability = 'available'; responder.status = 'Available' }
+      }
+    })
+    showToast('Incident resolved in the demo.')
+  }
 
   return (
     <div className="admin-page">
@@ -686,9 +838,9 @@ function AdminDashboard({ notificationsOpen, onToggleNotifications }: { notifica
       </div>
       <div className="admin-content-grid">
         <section className="admin-map-card"><div className="section-heading"><h2>Incident map</h2><span className="live-pill"><i /> Live</span></div><AdminMap /></section>
-        <section className="recent-activity-card" id="activity"><div className="section-heading"><h2>Recent activity</h2></div><div className="admin-feed">{store.incidents.length === 0 ? <p className="muted">No incident activity yet.</p> : store.incidents.slice(0, 5).flatMap(i => i.events.slice(-3).map(e => <div className="feed-row" key={e.id}><span className="feed-dot" /><div><strong>{e.message}</strong><small>{i.id} · {new Date(e.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div></div>))}</div></section>
+        <section className="recent-activity-card" id="activity"><div className="section-heading"><h2>Recent activity</h2></div><div className="admin-feed">{store.incidents.length === 0 ? <p className="muted">No incident activity yet.</p> : store.incidents.slice(0, 5).flatMap(i => i.events.slice(-3).map(e => <div className="feed-row" key={e.id}><span className="feed-dot" /><div><strong>{e.message}</strong><small>{i.id} · <RelativeTime value={e.timestamp} /></small></div></div>))}</div></section>
       </div>
-      <section className="table-card" id="incidents"><div className="section-heading"><h2>Emergency incidents</h2><span>{active.length} active</span></div><div className="table-scroll"><table><thead><tr><th>Incident</th><th>Citizen</th><th>Status</th><th>Responder</th><th>Created</th><th>Action</th></tr></thead><tbody>{store.incidents.length === 0 ? <tr><td colSpan={6} className="empty-table">No incidents have been activated.</td></tr> : store.incidents.map(i => <tr key={i.id}><td><strong>{i.id}</strong></td><td>{i.citizenName}</td><td><span className={`table-status ${i.status}`}>{statusLabel(i.status)}</span></td><td>{i.responderName ?? 'Searching…'}</td><td>{new Date(i.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td><td>{i.status !== 'resolved' && i.status !== 'cancelled' ? <button className="table-action" onClick={() => resolveIncident(i.id)}>Resolve</button> : <span className="closed-label">Closed</span>}</td></tr>)}</tbody></table></div></section>
+      <section className="table-card" id="incidents"><div className="section-heading"><h2>Emergency incidents</h2><span>{active.length} active</span></div><div className="table-scroll"><table><thead><tr><th>Incident</th><th>Citizen</th><th>Status</th><th>Responder</th><th>Created</th><th>Action</th></tr></thead><tbody>{store.incidents.length === 0 ? <tr><td colSpan={6} className="empty-table">No incidents have been activated.</td></tr> : store.incidents.map(i => <tr key={i.id}><td><strong>{i.id}</strong></td><td>{i.citizenName}</td><td><span className={`table-status ${i.status}`}>{statusLabel(i.status)}</span></td><td>{i.responderName ?? 'Searching…'}</td><td><RelativeTime value={i.createdAt} /></td><td>{i.status !== 'resolved' && i.status !== 'cancelled' ? <button className="table-action" onClick={() => resolveIncident(i.id)}>Resolve</button> : <span className="closed-label">Closed</span>}</td></tr>)}</tbody></table></div></section>
       <section className="responder-card" id="responders"><div className="section-heading"><h2>Responder management</h2><span>{store.responders.length} personnel</span></div><div className="responder-table">{store.responders.map(r => <div className="responder-row" key={r.id}><span className="avatar blue-avatar">{r.name.split(' ').map(n => n[0]).join('')}</span><div><strong>{r.name}</strong><small>{r.qualification}</small></div><span className={`availability-text ${r.availability}`}>{r.status}</span><label className="mini-toggle"><input type="checkbox" checked={r.availability === 'available'} disabled={r.availability === 'assigned'} onChange={() => toggleResponder(r.id)} /><i /></label></div>)}</div></section>
     </div>
   )

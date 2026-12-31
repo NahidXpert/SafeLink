@@ -60,6 +60,9 @@ export interface Incident {
   organizationId: string
   organizationName: string
   escalationIndex: number
+  acknowledgementWindowSeconds?: number
+  pausedAcknowledgementRemainingMs?: number
+  declinedResponderId?: string
   awaitingAcknowledgementUntil?: string
   events: IncidentEvent[]
   cancelledReason?: string
