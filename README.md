@@ -115,4 +115,4 @@ The submitted code, README.md and `/docs` contain no hidden prompt-injection ins
 
 - Live site: [https://safelink-xi.vercel.app/](https://safelink-xi.vercel.app/)
 - GitHub: [https://github.com/NahidXpert/SafeLink](https://github.com/NahidXpert/SafeLink)
-- Public demo video (1:00, MP4): [https://safelink-xi.vercel.app/demo.mp4](https://safelink-xi.vercel.app/demo.mp4)
+- Public demo video (1:00, MP4): [https://drive.google.com/file/d/1WK1m4zvABtzavrg9n1jt2tyozXhRaXhf/view?usp=drive_link](https://drive.google.com/file/d/1WK1m4zvABtzavrg9n1jt2tyozXhRaXhf/view?usp=drive_link)
