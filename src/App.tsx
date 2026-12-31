@@ -52,10 +52,10 @@ function readCitizenProfile(): CitizenProfileData {
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="brand">
+    <NavLink to="/" className="brand brand-link" aria-label="SafeLink home">
       <div className="brand-mark"><ShieldCheck size={compact ? 20 : 23} /></div>
       {!compact && <div><strong>SafeLink</strong><span>Emergency network</span></div>}
-    </div>
+    </NavLink>
   )
 }
 
